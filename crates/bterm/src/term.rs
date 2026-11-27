@@ -1137,6 +1137,21 @@ impl Term {
     }
 
     fn put_char(&mut self, c: char) {
+        // Behind a program that wraps at its own right margin (counting its
+        // own way), wrap exactly where it does, even inside a cluster, so
+        // that its later cursor movement still matches.
+        let grouping = self.modes.autowrap && self.grouping();
+        let mut units = 1;
+        let mut wrapped_here = false;
+        if grouping {
+            use bterm_core::Widths;
+            units = if c.is_ascii() { 1 } else { self.positions.unwrap_or(WidthModel::Wide).char_width(c) as usize };
+            if units > 0 && self.line_editor_active() && self.group_units_at_cursor() + units > self.cols {
+                self.program_wrap();
+                wrapped_here = true;
+            }
+        }
+
         // Find the cell a zero-width character would attach to.
         let prev_x = if self.cursor.pending_wrap {
             Some(self.cursor.x)
@@ -1161,6 +1176,8 @@ impl Term {
             };
             self.advance(prev_text, c)
         };
+        // A sign the program moved to a new row starts a cell of its own there.
+        let step = if wrapped_here && step == Advance::Append { Advance::Cell(1) } else { step };
 
         let w = match step {
             Advance::Append => {
@@ -1180,15 +1197,6 @@ impl Term {
             Advance::Cell(w) => w as usize,
         };
 
-        let grouping = self.modes.autowrap && self.grouping();
-        let mut units = 1;
-        if grouping {
-            use bterm_core::Widths;
-            units = if c.is_ascii() { 1 } else { self.positions.unwrap_or(WidthModel::Wide).char_width(c) as usize };
-            if units > 0 && self.line_editor_active() && self.group_units_at_cursor() + units > self.cols {
-                self.program_wrap();
-            }
-        }
         if self.cursor.pending_wrap {
             self.cursor.pending_wrap = false;
             if grouping {
@@ -1690,10 +1698,17 @@ fn cell_units(cell: &Cell, model: WidthModel) -> usize {
     match cell.wide {
         Wide::Spacer => 0,
         Wide::Lead => 2,
-        Wide::No => match cell.text.as_str().chars().next() {
-            None => 1,
-            Some(c) => model.char_width(c) as usize,
-        },
+        // Every character in the cell, counted the program's way: a cluster
+        // like ক্ষ is 2 columns to macOS's C library and 3 to the Windows
+        // console.
+        Wide::No => {
+            let text = cell.text.as_str();
+            if text.is_empty() {
+                1
+            } else {
+                text.chars().map(|c| model.char_width(c) as usize).sum()
+            }
+        }
     }
 }
 
@@ -2287,6 +2302,36 @@ mod tests {
         feed(&mut t, &mut p, "\x1b[X");
         assert_eq!(t.screen()[0].cells[4].text.as_str(), "");
         assert_eq!(t.screen()[0].cells[5].text.as_str(), "");
+    }
+
+    /// What the Windows Server 2022 console sent for a long `echo` in a
+    /// 40-column window: one unbroken stream, wrapped by the terminal every 40
+    /// characters (vowel signs and hasanta count as characters).
+    #[test]
+    fn console_host_long_line_wraps_where_the_console_counts() {
+        let mut t = Term::new(12, 40, WidthPolicy::Fixed(WidthModel::Wide), 100);
+        let mut p = vte::Parser::new();
+        t.set_console_host(true);
+        t.set_positions(Some(WidthModel::Codepoint));
+        let prompt = r"D:\a\bterm\bterm\crates\bterm>";
+        assert_eq!(prompt.chars().count(), 30);
+        let text = "আষাঢ় মেঘে আকাশ কালো বৃষ্টি পড়ে টুপটাপ ক্ষেতের আলে দাঁড়িয়ে দেখি কৃষ্ণচূড়ার ছাপ";
+        feed(&mut t, &mut p, &format!("\x1b[2;1H{prompt}echo {text}\r\n{text}\x1b[9;1H{prompt}"));
+        // Split the way the console does: every 40 characters.
+        let chunks = |s: &str| -> Vec<String> {
+            let cs: Vec<char> = s.chars().collect();
+            cs.chunks(40).map(|c| c.iter().collect::<String>().trim_end().to_string()).collect()
+        };
+        let mut want = vec![String::new()];
+        want.extend(chunks(&format!("{prompt}echo {text}")));
+        want.extend(chunks(text));
+        while want.len() < 8 {
+            want.push(String::new());
+        }
+        want.push(prompt.to_string());
+        let got: Vec<String> = t.screen()[..9].iter().map(|r| r.text().trim_end().to_string()).collect();
+        assert_eq!(got, want);
+        assert_eq!((t.cursor.x, t.cursor.y), (t.screen()[8].used(), 8));
     }
 
     #[test]
