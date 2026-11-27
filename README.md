@@ -91,6 +91,17 @@ patterns in nearly every word.
 
 ## Install
 
+Pick one way for your system:
+
+| System | Recommended | Also works |
+|---|---|---|
+| **macOS** | [Homebrew](#homebrew-macos-and-linux) | [install script](#install-script-macos-and-linux), [npm](#npm-macos-linux-and-windows) |
+| **Linux** | [install script](#install-script-macos-and-linux) | [Homebrew](#homebrew-macos-and-linux), [npm](#npm-macos-linux-and-windows) |
+| **Windows** | [PowerShell one-liner](#windows) | [npm](#npm-macos-linux-and-windows), [manual download](#manual-download) |
+
+Installing with more than one leaves several copies of `bterm` around; the
+first one on your `PATH` wins.
+
 ### Windows
 
 In PowerShell (no administrator rights needed):
@@ -148,7 +159,18 @@ The package is named `bterm-cli`; the command is `bterm`.
 ### Manual download
 
 Get the archive for your machine from the
-[latest release](https://github.com/Amonc/bterm/releases/latest), then:
+[latest release](https://github.com/Amonc/bterm/releases/latest):
+
+| File | For |
+|---|---|
+| `bterm-<version>-aarch64-apple-darwin.tar.gz` | macOS, Apple Silicon |
+| `bterm-<version>-x86_64-apple-darwin.tar.gz` | macOS, Intel |
+| `bterm-<version>-x86_64-unknown-linux-gnu.tar.gz` | Linux, Intel/AMD 64-bit |
+| `bterm-<version>-aarch64-unknown-linux-gnu.tar.gz` | Linux, ARM 64-bit |
+| `bterm-<version>-x86_64-pc-windows-msvc.zip` | Windows, Intel/AMD 64-bit |
+| `bterm-<version>-aarch64-pc-windows-msvc.zip` | Windows, ARM 64-bit |
+
+Each has a `.sha256` file next to it. On macOS and Linux:
 
 ```sh
 tar xzf bterm-*.tar.gz
@@ -160,9 +182,12 @@ bterm font install                     # installs the Bangla Terminal Mono font 
 On macOS, a binary downloaded with a browser is blocked until you clear the
 quarantine flag: `xattr -d com.apple.quarantine /usr/local/bin/bterm`.
 
+On Windows, unzip it, put `bterm.exe` in a folder on your `PATH`, and run
+`bterm font install`.
+
 ### From source
 
-Needs Rust 1.80 or newer.
+Needs Rust 1.80 or newer (on Windows, with the MSVC build tools).
 
 ```sh
 git clone https://github.com/Amonc/bterm
@@ -173,7 +198,8 @@ bterm font install
 
 ### After installing
 
-**Restart your terminal app** so it sees the new font, then run:
+**Restart your terminal app** (on Windows, open a new Windows Terminal tab) so
+it sees the new font, then run:
 
 ```sh
 bterm demo
@@ -191,9 +217,35 @@ terminal instead:
 bterm autostart on       # undo with: bterm autostart off
 ```
 
-This adds a small marked block to your shell's start-up file (zsh, bash or
-fish). If bTerm cannot start, you get your normal shell. The install script
-asks whether to turn this on.
+This adds a small marked block to your shell's start-up file: `~/.zshrc`,
+`~/.bashrc` (`~/.bash_profile` on macOS) or fish's `conf.d`, and on Windows
+your PowerShell profile. If bTerm cannot start, you get your normal shell.
+`bterm autostart status` shows where it is. Both install scripts ask whether to
+turn this on.
+
+### Update
+
+| Installed with | Update with |
+|---|---|
+| Homebrew | `brew upgrade bterm` |
+| Install script (macOS, Linux) | run the same `curl ... \| sh` line again |
+| PowerShell one-liner (Windows) | run the same `irm ... \| iex` line again |
+| npm | `npm install -g bterm-cli@latest` |
+
+After an update that changes the font, `bterm font status` says so: run
+`bterm font install` and restart the terminal.
+
+### Uninstall
+
+First `bterm autostart off` (if you turned it on) and `bterm font uninstall`,
+then:
+
+| Installed with | Remove with |
+|---|---|
+| Homebrew | `brew uninstall bterm` |
+| Install script (macOS, Linux) | `rm "$(command -v bterm)"` |
+| PowerShell one-liner (Windows) | delete `%LOCALAPPDATA%\Programs\bterm` and remove it from your user `PATH` |
+| npm | `npm uninstall -g bterm-cli` |
 
 ## Quick start
 
@@ -210,7 +262,18 @@ git log                  # Bangla commit messages
 vim কবিতা.txt
 ```
 
-Type `exit` to leave.
+On Windows the same works in PowerShell or cmd:
+
+```powershell
+echo "আমার সোনার বাংলা"
+Get-ChildItem            # or: dir
+git log
+Get-Content কবিতা.txt
+```
+
+Type `exit` to leave. On Windows bTerm starts PowerShell 7 if it is installed,
+otherwise Windows PowerShell; set `BTERM_SHELL` to choose another (for example
+`cmd.exe`), or start one directly: `bterm -- cmd.exe`.
 
 ## Using bTerm
 
@@ -251,8 +314,10 @@ The prefix key can be changed: `bterm --prefix ctrl-b`.
 - **Copy mode** (`Ctrl-]` then `[`) selects from bTerm's own screen and history:
   move with the arrow keys or `hjkl`, `v` to select, `V` for whole lines, `y` to
   copy, `q` to quit. It also works over SSH.
-- **After the fact:** `pbpaste | bterm decode` (or `bterm fix-clipboard`)
-  converts something you copied while bTerm was not running.
+- **After the fact:** `bterm fix-clipboard` converts glyphs you copied while
+  bTerm was not running, on every system. Text can also be decoded by hand:
+  `pbpaste | bterm decode` (macOS), `xclip -o -selection clipboard | bterm decode`
+  (Linux).
 
 ### Options
 
@@ -339,6 +404,9 @@ the one for the terminal you are in. Reports for more terminals are welcome.
 | `bterm doctor` says glyphs are 2 cells wide | Set the terminal's "ambiguous width" option to narrow (single). |
 | A program's columns are off | Give it a width model: `bterm --profile program=wide` (or `narrow`, `grapheme`). |
 | Pasted text is glyph codes, not Bangla | bTerm was not running when you copied: run `bterm fix-clipboard`. |
+| Windows: boxes instead of Bangla | Set Windows Terminal's font face to `Cascadia Mono, Bangla Terminal Mono` (needs Windows Terminal 1.21 or newer: `winget upgrade Microsoft.WindowsTerminal`), then open a new tab. |
+| Windows: `bterm` is not found | Open a new terminal: the installer added it to your user `PATH`, which only new terminals see. |
+| Windows: vowel signs vanish while typing | That is Windows PowerShell 5's line editor. Install PowerShell 7 (`winget install Microsoft.PowerShell`); bTerm uses it automatically. |
 
 `bterm doctor` checks the font, locale, width model and terminal in one go.
 

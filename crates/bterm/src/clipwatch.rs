@@ -110,7 +110,9 @@ fn start_windows() -> Option<Watcher> {
     thread::Builder::new()
         .name("bterm-clipboard".into())
         .spawn(move || {
-            let mut seen = clipboard::sequence();
+            // Look at what is there already too (as on Unix): `fix-clipboard`
+            // relies on it.
+            let mut seen = clipboard::sequence().wrapping_sub(1);
             while !flag.load(Ordering::Relaxed) {
                 thread::sleep(Duration::from_millis(300));
                 let now = clipboard::sequence();
