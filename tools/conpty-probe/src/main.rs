@@ -48,7 +48,9 @@ fn run(cmdline: &str, flags: u32, input: &[&str], wait: Duration) -> Vec<u8> {
         let mut hpc: HPCON = 0;
         let size = COORD { X: 60, Y: 12 };
         let hr = CreatePseudoConsole(size, in_read, out_write, flags, &mut hpc);
-        assert!(hr == 0, "CreatePseudoConsole failed: {hr:#x}");
+        if hr != 0 {
+            return format!("<CreatePseudoConsole failed: {hr:#x}>").into_bytes();
+        }
         CloseHandle(in_read);
         CloseHandle(out_write);
 
@@ -79,6 +81,12 @@ fn run(cmdline: &str, flags: u32, input: &[&str], wait: Duration) -> Vec<u8> {
         ) != 0);
         let mut si: STARTUPINFOEXW = std::mem::zeroed();
         si.StartupInfo.cb = std::mem::size_of::<STARTUPINFOEXW>() as u32;
+        // Without this the child inherits *our* standard handles when they are
+        // redirected (as on CI), and its output never goes through ConPTY.
+        si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+        si.StartupInfo.hStdInput = INVALID_HANDLE_VALUE;
+        si.StartupInfo.hStdOutput = INVALID_HANDLE_VALUE;
+        si.StartupInfo.hStdError = INVALID_HANDLE_VALUE;
         si.lpAttributeList = attrs;
         let mut pi: PROCESS_INFORMATION = std::mem::zeroed();
         let mut cmd = wide(cmdline);
@@ -156,6 +164,7 @@ fn main() {
     let mut cases: Vec<(String, String, u32, Vec<&str>)> = vec![
         ("child writes text (UTF-8, VT on)".into(), format!("\"{me}\" child text"), 0, vec!["\x1b[3;4R"]),
         ("same, PSEUDOCONSOLE_INHERIT_CURSOR".into(), format!("\"{me}\" child text"), 1, vec!["\x1b[1;1R", "\x1b[3;4R"]),
+        ("same, flag 0x8 (passthrough?)".into(), format!("\"{me}\" child text"), 8, vec!["\x1b[3;4R"]),
         ("child writes plane-16 PUA".into(), format!("\"{me}\" child pua"), 0, vec![]),
         ("child asks for mode 2027".into(), format!("\"{me}\" child mode2027"), 0, vec![]),
         ("cmd: chcp 65001 + echo".into(), format!("cmd /c chcp 65001 >nul & echo {TEXT}| & echo x"), 0, vec![]),
