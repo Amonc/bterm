@@ -652,6 +652,11 @@ pub fn run(cfg: Config) -> io::Result<i32> {
         // every character as one column and wraps at its own margin.
         app.term.set_console_host(true);
         app.term.set_positions(Some(WidthModel::Codepoint));
+        // The console measures the text, not a C library: lay out with a
+        // fixed model and translate.
+        if app.term.width_policy() == WidthPolicy::System {
+            app.term.set_width_policy(WidthPolicy::Fixed(WidthModel::Wide));
+        }
     }
 
     if mode == RenderMode::Passthrough && app.cfg.mode.is_none() {

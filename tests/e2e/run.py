@@ -115,9 +115,17 @@ def vim_ascii_matches_running_it_directly():
     direct = Session(VIM + [path], rows=20, cols=60)
     wrapped = bterm("--", *VIM, path, rows=20, cols=60)
     direct.pump(0.6); wrapped.pump(0.8)
+    end = time.time() + 4
+    while wrapped.lines() != direct.lines() and time.time() < end:
+        direct.pump(0.2, 0.5); wrapped.pump(0.2, 0.5)
     assert wrapped.lines() == direct.lines(), "\n".join(f"{a!r}\n{b!r}" for a, b in zip(direct.lines(), wrapped.lines()) if a != b)
     for keys in vim_script(path):
         direct.send(keys, quiet=0.3); wrapped.send(keys, quiet=0.3)
+        # Either vim may still be drawing on a busy machine: give both a
+        # moment to settle before comparing.
+        end = time.time() + 4
+        while (wrapped.lines() != direct.lines() or wrapped.cursor() != direct.cursor()) and time.time() < end:
+            direct.pump(0.2, 0.5); wrapped.pump(0.2, 0.5)
         assert wrapped.lines() == direct.lines(), (keys, [(a, b) for a, b in zip(direct.lines(), wrapped.lines()) if a != b][:3])
         assert wrapped.cursor() == direct.cursor(), (keys, direct.cursor(), wrapped.cursor())
     direct.send(":q!\r"); wrapped.send(":q!\r")
@@ -284,14 +292,17 @@ def windows_console_stream_renders_cleanly():
     path = os.path.join(TMP, "console.bin")
     open(path, "wb").write(("\x1b[2J\x1b[H\r\n" + prompt + "echo " + text + "\r\n" + text + "\x1b[9;1H" + prompt).encode())
     env = dict(os.environ); env["BTERM_CONSOLE_HOST"] = "1"
-    s = bterm("--", "/bin/sh", "-c", f"cat {path}; sleep 2", rows=20, cols=40, env=env)
-    s.pump(1.0)
     chunks = lambda t: ["".join(t[i:i + 40]).rstrip() for i in range(0, len(t), 40)]
     want = [""] + chunks(prompt + "echo " + text) + chunks(text)
     want += [""] * (8 - len(want)) + [prompt]
-    got = [decode(l) for l in s.lines()[:9]]
-    assert got == want, "\n".join(f"{a!r}\n{b!r}" for a, b in zip(want, got) if a != b)
-    s.close()
+    # Whatever the width setting (Linux defaults to the C library's), the
+    # console's own counting decides.
+    for width in ([], ["-w", "system"], ["-w", "narrow"]):
+        s = bterm(*width, "--", "/bin/sh", "-c", f"cat {path}; sleep 2", rows=20, cols=40, env=env)
+        s.pump(1.0)
+        got = [decode(l) for l in s.lines()[:9]]
+        assert got == want, (width, "\n".join(f"{a!r}\n{b!r}" for a, b in zip(want, got) if a != b))
+        s.close()
 
 @test
 def copy_mode_puts_unicode_on_the_clipboard():
