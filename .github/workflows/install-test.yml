@@ -1,0 +1,35 @@
+name: install-test
+# Run by hand after a release: do the public install paths work on a clean machine?
+on:
+  workflow_dispatch:
+jobs:
+  windows:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - name: PowerShell one-liner
+        shell: pwsh
+        env:
+          BTERM_AUTOSTART: '0'
+        run: |
+          irm https://raw.githubusercontent.com/Amonc/bterm/main/install.ps1 | iex
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\bterm\bterm.exe'
+          & $exe --version
+          & $exe font status
+          [Environment]::GetEnvironmentVariable('Path', 'User') -split ';' | Select-String bterm
+          "আমার সোনার বাংলা" | & $exe encode | & $exe decode
+      - name: npm package (from this checkout)
+        shell: pwsh
+        run: |
+          cd npm
+          npm pack --silent
+          npm install -g (Get-ChildItem bterm-cli-*.tgz).FullName
+          bterm --version
+  unix:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: curl -fsSL https://raw.githubusercontent.com/Amonc/bterm/main/install.sh | BTERM_AUTOSTART=0 BTERM_INSTALL_DIR=$HOME/bin sh
+      - run: $HOME/bin/bterm --version
