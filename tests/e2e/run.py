@@ -265,7 +265,12 @@ def resizing_with_bangla_at_the_prompt_leaves_one_prompt():
     s.send("\x05\x7f\x7f", quiet=0.5)
     s.resize(14, 100); s.pump(0.4)
     shown = [decode(l) for l in s.history() + s.lines() if l]
-    assert shown == ["user@host ~ % X" + poem[0][:-3], poem[1], poem[2]], shown
+    # How much two backspaces delete depends on the shell's own idea of a
+    # character (macOS and Linux zsh differ); what matters is one prompt,
+    # shortened at its end, and the other lines untouched.
+    first = "user@host ~ % X" + poem[0]
+    assert len(shown) == 3 and shown[1:] == poem[1:], shown
+    assert first.startswith(shown[0]) and len(first) - 4 <= len(shown[0]) < len(first), shown
     s.send("\x03", quiet=0.3); s.send("exit\r"); s.wait()
 
 @test
