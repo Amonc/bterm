@@ -1,0 +1,13 @@
+[package]
+name = "bterm"
+description = "Bangla text that works in any terminal"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+bterm-core = { path = "../bterm-core", version = "0.1.0" }
+vte = { version = "0.15", default-features = false, features = ["std"] }
+libc = "0.2"
+brotli-decompressor = "5"

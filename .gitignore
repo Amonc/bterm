@@ -1,0 +1,19 @@
+# build output
+/target/
+/dist/
+__pycache__/
+*.pyc
+fontgen/.venv/
+fontgen/scratch/
+
+# generated fonts: rebuilt by pixelfont/build.py; bterm embeds the
+# compressed copies in crates/bterm/assets/
+/fonts/*.ttf
+/fonts/build-report.json
+
+# local helpers and notes
+*.command
+docs/preview/*.html
+/bterm Universal Bangla Text in Any Terminal.pdf
+.DS_Store
+docs/**/*.html

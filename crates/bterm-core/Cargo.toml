@@ -1,0 +1,11 @@
+[package]
+name = "bterm-core"
+description = "Bangla for any terminal: cluster segmentation, cell widths and private-use glyph mapping"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+include = ["src/**", "data/bterm.map", "Cargo.toml", "README.md"]
+
+[dependencies]
+unicode-width = "0.2"
