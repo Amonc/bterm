@@ -62,7 +62,8 @@ function Shot($name, $command) {
     Write-Host "saved $Out\$name.png"
 }
 
-$show = "cmd.exe /k `"chcp 65001 >nul & type $poem`""
+# PowerShell writes Unicode to the console whatever the code page is.
+$show = "pwsh.exe -NoLogo -NoProfile -NoExit -Command Get-Content -Encoding utf8 '$poem'"
 Shot "without-bterm" $show
 Shot "with-bterm" "`"$Bterm`" -- $show"
 Shot "bterm-demo" "cmd.exe /k `"`"$Bterm`" demo`""
