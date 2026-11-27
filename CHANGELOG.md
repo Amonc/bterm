@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.3 — 2026-11-28
+
+- Fixed: resizing the window with Bangla text at the zsh prompt left copies
+  of the prompt and the text behind. macOS shells count Bangla narrower than
+  bTerm draws it, so a line could wrap without the shell knowing, and the
+  shell then redrew a row too low. bTerm now keeps track of those extra rows
+  and moves the cursor the way the shell expects.
+
 ## 0.1.2 — 2026-11-28
 
 - `bterm autostart on` starts bTerm in every new terminal (`off` undoes it,

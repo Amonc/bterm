@@ -153,17 +153,22 @@ pub struct Row {
     pub cells: Vec<Cell>,
     /// The line continues on the next row (it wrapped at the right margin).
     pub wrapped: bool,
+    /// This row continues the previous one without the program knowing: its
+    /// text needed more cells than the program counted (see `Term::grouping`).
+    pub overflow: bool,
+    /// The program itself wrapped here; a resize must not join the rows again.
+    pub pinned: bool,
     /// Changed since the renderer last looked.
     pub dirty: bool,
 }
 
 impl Row {
     pub fn new(cols: usize) -> Row {
-        Row { cells: vec![Cell::default(); cols], wrapped: false, dirty: true }
+        Row { cells: vec![Cell::default(); cols], wrapped: false, overflow: false, pinned: false, dirty: true }
     }
 
     pub fn blank(cols: usize, attrs: Attrs) -> Row {
-        Row { cells: vec![Cell::blank(attrs); cols], wrapped: false, dirty: true }
+        Row { cells: vec![Cell::blank(attrs); cols], wrapped: false, overflow: false, pinned: false, dirty: true }
     }
 
     pub fn resize(&mut self, cols: usize) {

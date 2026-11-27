@@ -244,6 +244,31 @@ def autostart_block_starts_bterm_in_a_new_shell():
     assert "autostart is off" in out.stdout and open(rc).read() == "PS1='%% '\n", (out, open(rc).read())
 
 @test
+def resizing_with_bangla_at_the_prompt_leaves_one_prompt():
+    # zsh counts Bangla narrower than it is drawn. When the window narrows, a
+    # line wraps that zsh believes still fits; zsh must still find the start
+    # of its prompt, or every resize leaves a copy of it behind.
+    env = dict(os.environ); env["ZDOTDIR"] = TMP
+    open(os.path.join(TMP, ".zshrc"), "w").write("setopt combiningchars\nPS1='user@host ~ %% '\n")
+    poem = ["হাজার বছর ধরে আমি পথ হাঁটিতেছি পৃথিবীর পথে,", "সিংহল সমুদ্র থেকে নিশীথের অন্ধকারে মালয় সাগরে", "অনেক ঘুরেছি আমি; বিম্বিসার অশোকের ধূসর জগতে"]
+    s = bterm("--", "/bin/zsh", "-d", "-i", rows=14, cols=80, env=env)
+    s.pump(0.8)
+    s.send("\x1b[200~" + "\n".join(poem) + "\x1b[201~", quiet=0.6)
+    for cols in (60, 50, 36, 28, 45, 60, 90, 139, 80):
+        s.resize(14, cols); s.pump(0.4)
+    shown = [decode(l) for l in s.history() + s.lines() if l]
+    assert shown == ["user@host ~ % " + poem[0], poem[1], poem[2]], shown
+    # Editing inside the text keeps working: go up two lines, insert at the
+    # start; then delete from the end of that line.
+    s.send("\x1b[A\x1b[A\x01X", quiet=0.5)
+    s.resize(14, 36); s.pump(0.4)
+    s.send("\x05\x7f\x7f", quiet=0.5)
+    s.resize(14, 100); s.pump(0.4)
+    shown = [decode(l) for l in s.history() + s.lines() if l]
+    assert shown == ["user@host ~ % X" + poem[0][:-3], poem[1], poem[2]], shown
+    s.send("\x03", quiet=0.3); s.send("exit\r"); s.wait()
+
+@test
 def copy_mode_puts_unicode_on_the_clipboard():
     path = os.path.join(TMP, "copy.txt")
     open(path, "w").write("আমার সোনার বাংলা\nsecond line\n")

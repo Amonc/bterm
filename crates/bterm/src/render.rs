@@ -848,11 +848,16 @@ mod tests {
     /// the real terminal must show exactly what the emulator holds.
     #[test]
     fn random_sessions_never_panic_and_stay_in_sync() {
-        for seed in 1..=120u64 {
+        for seed in 1..=200u64 {
             let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
             let (mut rows, mut cols) = (rng.below(12) as usize + 1, rng.below(40) as usize + 1);
             let model = [WidthModel::Narrow, WidthModel::Wide, WidthModel::Grapheme][rng.below(3) as usize];
             let mut term = Term::new(rows, cols, WidthPolicy::Fixed(model), 50);
+            // Half of the wide sessions are a shell that counts narrow: cursor
+            // translation, overflow rows and all.
+            if model == WidthModel::Wide && seed % 2 == 0 {
+                term.set_positions(Some(WidthModel::Narrow));
+            }
             let mut parser = vte::Parser::new();
             let mut r = Renderer::new(rows, cols, RenderMode::Font);
             // The stand-in for the real terminal sees glyphs and plain text only.

@@ -926,6 +926,10 @@ fn event_loop(app: &mut App, signal_fd: RawFd) -> io::Result<()> {
                     // Widths are decided as text is laid out, so know who is
                     // writing before interpreting what was written.
                     app.update_profile();
+                    // A shell's line editor turns line buffering off while it
+                    // reads a command; a command printing output has it on.
+                    let editing = pty::get_termios(app.child.master).map_or(true, |t| t.c_lflag & libc::ICANON == 0);
+                    app.term.set_editing(editing);
                     app.parser.advance(&mut app.term, &buf[..n]);
                     app.last_output = Instant::now();
                     frame_bytes += n;

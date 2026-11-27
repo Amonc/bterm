@@ -186,6 +186,12 @@ pub struct Term {
     /// Units the foreground program counts cursor columns in, when they
     /// differ from the layout (macOS shells count Bangla the narrow way).
     positions: Option<WidthModel>,
+    /// The foreground program reads keys itself (a shell's line editor),
+    /// as opposed to a command just printing its output.
+    editing: bool,
+    /// The program has used bracketed paste: line editors turn it on while
+    /// they read a command, which tells us more precisely than `editing`.
+    seen_paste_mode: bool,
 
     links: Vec<String>,
 
@@ -235,6 +241,8 @@ impl Term {
             policy,
             profile: None,
             positions: None,
+            editing: true,
+            seen_paste_mode: false,
             links: vec![String::new()],
             replies: Vec::new(),
             passthrough: Vec::new(),
@@ -349,6 +357,11 @@ impl Term {
         self.positions = model;
     }
 
+    /// Is the terminal in the mode a line editor uses (no line buffering)?
+    pub fn set_editing(&mut self, editing: bool) {
+        self.editing = editing;
+    }
+
     fn translating(&self) -> bool {
         matches!((self.positions, self.effective_model()), (Some(p), Some(l)) if p != l)
     }
@@ -381,6 +394,9 @@ impl Term {
 
     /// The program's view of the cursor column.
     fn program_col(&self) -> usize {
+        if self.grouping() {
+            return self.group_units_at_cursor().min(self.cols - 1);
+        }
         let (x, y) = (self.cursor.x, self.cursor.y);
         if self.cursor.pending_wrap {
             self.units_before(y, x + 1)
@@ -390,9 +406,229 @@ impl Term {
     }
 
     fn move_to_program_col(&mut self, n: usize) {
+        if self.grouping() {
+            let head = self.group_head(self.cursor.y);
+            self.place_in_group(head, n);
+            return;
+        }
         let y = self.cursor.y;
         self.cursor.x = self.col_for_units(y, n);
         self.cursor.pending_wrap = false;
+    }
+
+    // ------------------------------------------------------------------
+    // A program that counts Bangla narrower than it is drawn (a macOS shell)
+    // believes a line still fits when its cells already fill the row. The
+    // extra text goes onto "overflow" rows; a row and its overflow rows are
+    // one row to the program, and its relative cursor movement is counted
+    // that way. Without this the shell redraws its prompt a row too low
+    // after every wrap it did not expect, leaving copies behind.
+
+    fn grouping(&self) -> bool {
+        self.rows >= 2 && !self.on_alt && self.top == 0 && self.bottom == self.rows - 1 && self.translating()
+    }
+
+    /// Is a line editor laying out text right now? Only then does the
+    /// program wrap lines at its own idea of the right margin; the output of
+    /// a command simply fills the rows.
+    fn line_editor_active(&self) -> bool {
+        if self.seen_paste_mode {
+            self.forwarded.contains(&2004)
+        } else {
+            self.editing
+        }
+    }
+
+    fn group_head(&self, mut y: usize) -> usize {
+        while y > 0 && self.primary[y].overflow {
+            y -= 1;
+        }
+        y
+    }
+
+    fn group_end(&self, mut y: usize) -> usize {
+        while y + 1 < self.rows && self.primary[y + 1].overflow {
+            y += 1;
+        }
+        y
+    }
+
+    /// Columns, counted the program's way, between the start of the cursor's
+    /// program row and the cursor.
+    fn group_units_at_cursor(&self) -> usize {
+        let model = self.positions.unwrap_or(WidthModel::Wide);
+        let (x, y) = (self.cursor.x + usize::from(self.cursor.pending_wrap), self.cursor.y);
+        let mut n = 0;
+        for r in self.group_head(y)..y {
+            let row = &self.primary[r];
+            n += row.cells[..row.used()].iter().map(|c| cell_units(c, model)).sum::<usize>();
+        }
+        let row = &self.primary[y];
+        n + row.cells[..x.min(row.cells.len())].iter().map(|c| cell_units(c, model)).sum::<usize>()
+    }
+
+    /// Put the cursor on the program's column `n` of the program row that
+    /// starts at screen row `head`.
+    fn place_in_group(&mut self, head: usize, n: usize) {
+        let model = self.positions.unwrap_or(WidthModel::Wide);
+        let end = self.group_end(head);
+        let mut acc = 0;
+        let mut at = (end, self.cols - 1);
+        'rows: for r in head..=end {
+            let row = &self.primary[r];
+            let limit = if r < end { row.used() } else { row.cells.len() };
+            for x in 0..limit {
+                let cell = &row.cells[x];
+                let u = cell_units(cell, model);
+                let inside_cluster = u == 0 && !cell.text.is_empty();
+                if acc >= n && !inside_cluster && cell.wide != Wide::Spacer {
+                    at = (r, x);
+                    break 'rows;
+                }
+                acc += u;
+            }
+        }
+        self.cursor.y = at.0;
+        self.cursor.x = at.1;
+        self.cursor.pending_wrap = false;
+    }
+
+    /// The overflow row after row `y`, made if it is not there yet. Rows may
+    /// move (the screen scrolls when it is full); the cursor moves with them.
+    fn open_overflow_row(&mut self, y: usize) -> usize {
+        self.primary[y].wrapped = true;
+        if y + 1 < self.rows && self.primary[y + 1].overflow {
+            return y + 1;
+        }
+        let new = if y + 1 >= self.rows {
+            self.scroll_up(1);
+            self.cursor.y = self.cursor.y.saturating_sub(1);
+            self.rows - 1
+        } else {
+            // Open a row below this one, pushing the rest of the screen down.
+            let mut y = y;
+            let last = &self.primary[self.rows - 1];
+            if (last.used() > 0 || last.overflow) && y > 0 {
+                self.scroll_up(1);
+                self.cursor.y = self.cursor.y.saturating_sub(1);
+                y -= 1;
+            }
+            self.primary.pop();
+            let row = self.blank_row();
+            self.primary.insert(y + 1, row);
+            for row in &mut self.primary[y + 1..] {
+                row.dirty = true;
+            }
+            if self.cursor.y > y {
+                self.cursor.y = (self.cursor.y + 1).min(self.rows - 1);
+            }
+            y + 1
+        };
+        self.primary[new].overflow = true;
+        self.primary[new].pinned = false;
+        new
+    }
+
+    /// The text at the cursor needs another row that the program does not
+    /// expect: continue on the next overflow row.
+    fn overflow_wrap(&mut self) {
+        let new = self.open_overflow_row(self.cursor.y);
+        self.cursor.y = new;
+        self.cursor.x = 0;
+    }
+
+    /// Make room for one cell at (`y`, `x`); what does not fit on the row
+    /// moves onto its overflow row. Returns where the free cell is.
+    fn insert_cell(&mut self, y: usize, x: usize) -> (usize, usize) {
+        let cols = self.cols;
+        let (mut y, mut x) = (y, x);
+        let mut at = (y, x);
+        let mut carry: Option<Cell> = None;
+        for _ in 0..self.rows {
+            let full = self.primary[y].used() >= cols;
+            let out = if full { Some(self.primary[y].cells[cols - 1].clone()) } else { None };
+            let row = &mut self.primary[y];
+            Self::split_wide(row, x);
+            row.cells[x..].rotate_right(1);
+            row.cells[x] = carry.take().unwrap_or_default();
+            // Half of a double-width character cannot stay at the edge.
+            if let Some(last) = row.cells.last_mut() {
+                if last.wide == Wide::Lead {
+                    *last = Cell::blank(last.attrs);
+                }
+            }
+            row.dirty = true;
+            // Only a plain cell moves on to the next row.
+            let Some(out) = out.filter(|c| c.wide == Wide::No) else { break };
+            let cursor_before = self.cursor.y;
+            self.cursor.y = at.0; // let the target row ride along if rows move
+            let next = self.open_overflow_row(y);
+            at.0 = self.cursor.y;
+            self.cursor.y = cursor_before.min(self.rows - 1);
+            carry = Some(out);
+            y = next;
+            x = 0;
+        }
+        at
+    }
+
+    /// The cells of a cluster the program counts as one column directly
+    /// follow (`y`, `x`) and belong to what was just overwritten: remove them.
+    fn drop_cluster_tail(&mut self, y: usize, x: usize) {
+        let model = self.positions.unwrap_or(WidthModel::Wide);
+        let (mut y, mut x) = (y, x);
+        loop {
+            if x >= self.primary[y].used() {
+                if y + 1 < self.rows && self.primary[y + 1].overflow {
+                    y += 1;
+                    x = 0;
+                } else {
+                    return;
+                }
+            }
+            let row = &mut self.primary[y];
+            if x >= row.cells.len() {
+                return;
+            }
+            let cell = &row.cells[x];
+            if cell.wide != Wide::No || cell.text.is_empty() || cell_units(cell, model) != 0 {
+                return;
+            }
+            row.cells.remove(x);
+            row.cells.push(Cell::default());
+            row.dirty = true;
+        }
+    }
+
+    /// The program's own right margin was reached: start its next row.
+    fn program_wrap(&mut self) {
+        // To the program this row is full: whatever lies beyond is stale.
+        let (x, y) = (self.cursor.x + usize::from(self.cursor.pending_wrap), self.cursor.y);
+        self.drop_overflow_after(y);
+        self.erase_cells(y, x, self.cols);
+        self.primary[y].wrapped = true;
+        self.primary[y].pinned = true;
+        self.cursor.y = self.group_end(y);
+        self.cursor.x = 0;
+        self.cursor.pending_wrap = false;
+        self.index();
+        let y = self.cursor.y;
+        self.primary[y].overflow = false;
+    }
+
+    /// Remove the overflow rows after row `y` (their text was erased).
+    fn drop_overflow_after(&mut self, y: usize) {
+        let mut changed = false;
+        while y + 1 < self.rows && self.primary[y + 1].overflow {
+            self.primary.remove(y + 1);
+            self.primary.push(Row::new(self.cols));
+            changed = true;
+        }
+        if changed {
+            for row in &mut self.primary[y..] {
+                row.dirty = true;
+            }
+        }
     }
 
     pub fn set_profile(&mut self, model: Option<WidthModel>) {
@@ -514,7 +750,14 @@ impl Term {
         };
         old.extend(self.primary.drain(..).take(keep));
 
+        // A shell that counts Bangla its own way redraws its prompt after the
+        // resize by moving up the number of rows it had before. So its rows
+        // stay its rows: where it wrapped itself, the rows are not joined
+        // again, and what no longer fits goes onto overflow rows.
+        let program_rows = rows >= 2 && !self.on_alt && self.translating();
+
         // 2. Join wrapped rows into logical lines; remember where the cursor is.
+        let mut pinned_ends: Vec<bool> = Vec::new();
         let mut lines: Vec<Vec<Cell>> = Vec::new();
         let mut cur_line = Vec::new();
         let mut cursor_at: Option<(usize, usize)> = None; // (line, offset)
@@ -528,13 +771,16 @@ impl Term {
                 }
             }
             let wrapped = row.wrapped;
+            let pinned = program_rows && wrapped && row.pinned;
             cur_line.extend(row.cells.into_iter().take(used));
-            if !wrapped {
+            if !wrapped || pinned {
                 lines.push(std::mem::take(&mut cur_line));
+                pinned_ends.push(pinned);
             }
         }
         if !cur_line.is_empty() {
             lines.push(cur_line);
+            pinned_ends.push(false);
         }
 
         // 3. Re-wrap every logical line at the new width.
@@ -554,6 +800,7 @@ impl Term {
                 if x + w > cols {
                     row.wrapped = true;
                     out.push(std::mem::replace(&mut row, Row::new(cols)));
+                    row.overflow = program_rows;
                     x = 0;
                 }
                 positions.push((out.len(), x));
@@ -585,11 +832,17 @@ impl Term {
                         let n = out.len();
                         out[n - 1].wrapped = true;
                         out.push(Row::new(cols));
+                        out[n].overflow = program_rows;
                     }
                     new_cursor_row = Some((ry, rx));
                 }
             }
             let _ = first_row;
+            if pinned_ends[li] {
+                let n = out.len();
+                out[n - 1].wrapped = true;
+                out[n - 1].pinned = true;
+            }
         }
 
         // 4. The last `rows` rows (always including the cursor) form the screen.
@@ -695,6 +948,16 @@ impl Term {
     }
 
     fn linefeed(&mut self) {
+        if self.grouping() {
+            // Down one of the program's rows, keeping the program's column.
+            let col = self.program_col();
+            self.cursor.pending_wrap = false;
+            self.cursor.y = self.group_end(self.cursor.y);
+            self.index();
+            let head = self.group_head(self.cursor.y);
+            self.place_in_group(head, if self.modes.newline { 0 } else { col });
+            return;
+        }
         self.cursor.pending_wrap = false;
         self.index();
         if self.modes.newline {
@@ -713,12 +976,37 @@ impl Term {
     }
 
     fn move_up(&mut self, n: usize) {
+        if self.grouping() {
+            let col = self.program_col();
+            let mut y = self.group_head(self.cursor.y);
+            for _ in 0..n {
+                if y == 0 {
+                    break;
+                }
+                y = self.group_head(y - 1);
+            }
+            self.place_in_group(y, col);
+            return;
+        }
         let limit = if self.cursor.y >= self.top { self.top } else { 0 };
         self.cursor.y = self.cursor.y.saturating_sub(n).max(limit);
         self.cursor.pending_wrap = false;
     }
 
     fn move_down(&mut self, n: usize) {
+        if self.grouping() {
+            let col = self.program_col();
+            let mut y = self.group_end(self.cursor.y);
+            for _ in 0..n {
+                if y + 1 >= self.rows {
+                    break;
+                }
+                y = self.group_end(y + 1);
+            }
+            let head = self.group_head(y);
+            self.place_in_group(head, col);
+            return;
+        }
         let limit = if self.cursor.y <= self.bottom { self.bottom } else { self.rows - 1 };
         self.cursor.y = (self.cursor.y + n).min(limit);
         self.cursor.pending_wrap = false;
@@ -856,9 +1144,20 @@ impl Term {
             Advance::Cell(w) => w as usize,
         };
 
+        let grouping = self.modes.autowrap && self.grouping();
+        let mut units = 1;
+        if grouping {
+            use bterm_core::Widths;
+            units = if c.is_ascii() { 1 } else { self.positions.unwrap_or(WidthModel::Wide).char_width(c) as usize };
+            if units > 0 && self.line_editor_active() && self.group_units_at_cursor() + units > self.cols {
+                self.program_wrap();
+            }
+        }
         if self.cursor.pending_wrap {
             self.cursor.pending_wrap = false;
-            if self.modes.autowrap {
+            if grouping {
+                self.overflow_wrap();
+            } else if self.modes.autowrap {
                 let y = self.cursor.y;
                 self.screen_mut()[y].wrapped = true;
                 self.cursor.x = 0;
@@ -869,7 +1168,15 @@ impl Term {
             if self.cols < 2 {
                 return;
             }
-            if self.modes.autowrap {
+            if grouping {
+                let (x, y) = (self.cursor.x, self.cursor.y);
+                let attrs = self.cursor.attrs;
+                let row = &mut self.primary[y];
+                Self::split_wide(row, x);
+                row.cells[x] = Cell::blank(attrs);
+                row.dirty = true;
+                self.overflow_wrap();
+            } else if self.modes.autowrap {
                 // No room for a wide character: leave the last cell blank.
                 let (x, y) = (self.cursor.x, self.cursor.y);
                 let attrs = self.cursor.attrs;
@@ -885,10 +1192,21 @@ impl Term {
             }
         }
 
+        if grouping && units == 0 && w == 1 {
+            // A sign the program counts as part of the letter before it: it
+            // must not replace the next letter, so make room for it.
+            let (x, y) = (self.cursor.x, self.cursor.y);
+            let (y, x) = self.insert_cell(y, x);
+            self.cursor.y = y;
+            self.cursor.x = x;
+        }
         let (x, y) = (self.cursor.x, self.cursor.y);
         let attrs = self.cursor.attrs;
         let cols = self.cols;
         let insert = self.modes.insert;
+        if grouping && units > 0 {
+            self.drop_cluster_tail(y, x + w);
+        }
         let row = &mut self.screen_mut()[y];
         if insert {
             Self::cut_before(row, x);
@@ -936,6 +1254,10 @@ impl Term {
         }
         if to == row.cells.len() {
             row.wrapped = false;
+            row.pinned = false;
+            if from == 0 {
+                row.overflow = false;
+            }
         }
         row.dirty = true;
     }
@@ -972,6 +1294,11 @@ impl Term {
     fn erase_line(&mut self, mode: usize) {
         let (x, y) = (self.cursor.x, self.cursor.y);
         match mode {
+            0 if self.grouping() => {
+                // To the end of the program's row: that includes its overflow rows.
+                self.drop_overflow_after(y);
+                self.erase_cells(y, x, self.cols);
+            }
             0 => self.erase_cells(y, x, self.cols),
             1 => self.erase_cells(y, 0, x + 1),
             2 => self.erase_cells(y, 0, self.cols),
@@ -1156,6 +1483,9 @@ impl Term {
                 self.passthrough.extend_from_slice(format!("\x1b[?{}{}", mode, if on { 'h' } else { 'l' }).as_bytes());
                 if on {
                     self.forwarded.insert(mode);
+                    if mode == 2004 {
+                        self.seen_paste_mode = true;
+                    }
                 } else {
                     self.forwarded.remove(&mode);
                 }
@@ -1420,6 +1750,9 @@ impl Perform for Term {
             0x09 => self.tab_forward(1),
             0x0a..=0x0c => self.linefeed(),
             0x0d => {
+                if self.grouping() {
+                    self.cursor.y = self.group_head(self.cursor.y);
+                }
                 self.cursor.x = 0;
                 self.cursor.pending_wrap = false;
             }
