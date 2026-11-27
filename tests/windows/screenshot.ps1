@@ -32,9 +32,18 @@ New-Item -ItemType Directory -Force "$Wt\settings" | Out-Null
 '@ | Set-Content -Encoding utf8 "$Wt\settings\settings.json"
 
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+
+# Only the copy started from $Wt: other Windows Terminal windows (on Windows
+# 11 and Server 2025 the console of whatever runs this script) stay alone.
+function Stop-OurTerminal {
+    Get-Process WindowsTerminal -ErrorAction SilentlyContinue |
+        Where-Object { $_.Path -and $_.Path.StartsWith($Wt, [StringComparison]::OrdinalIgnoreCase) } |
+        Stop-Process -Force
+}
+
 function Shot($name, $command) {
     Write-Host "[$name] starting: $command"
-    Get-Process WindowsTerminal -ErrorAction SilentlyContinue | Stop-Process -Force
+    Stop-OurTerminal
     Start-Sleep 1
     try {
         Start-Process "$Wt\WindowsTerminal.exe" -ArgumentList "new-tab --title $name -- $command"
@@ -43,7 +52,7 @@ function Shot($name, $command) {
         return
     }
     Start-Sleep 14
-    Write-Host "[$name] windows: $((Get-Process WindowsTerminal -ErrorAction SilentlyContinue | Measure-Object).Count)"
+    Write-Host "[$name] our terminal running: $((Get-Process WindowsTerminal -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($Wt, [StringComparison]::OrdinalIgnoreCase) } | Measure-Object).Count)"
     $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
     $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
     $g = [System.Drawing.Graphics]::FromImage($bmp)
@@ -57,4 +66,4 @@ $show = "cmd.exe /k `"chcp 65001 >nul & type $poem`""
 Shot "without-bterm" $show
 Shot "with-bterm" "`"$Bterm`" -- $show"
 Shot "bterm-demo" "cmd.exe /k `"`"$Bterm`" demo`""
-Get-Process WindowsTerminal -ErrorAction SilentlyContinue | Stop-Process -Force
+Stop-OurTerminal
