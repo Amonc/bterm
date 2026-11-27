@@ -5,7 +5,7 @@
 //! Bangla clusters are replaced by their private-use glyphs on the way out,
 //! so the real terminal only ever sees one simple glyph per cell.
 //!
-//! On the primary screen bterm does not take the terminal over the way tmux
+//! On the primary screen bTerm does not take the terminal over the way tmux
 //! does: when a line scrolls off the top of the emulated screen, the real
 //! terminal is scrolled by one line as well, so the line lands in its native
 //! scrollback and the user's usual scrolling and search keep working.
@@ -118,7 +118,7 @@ impl Renderer {
     }
 
     /// Tell the renderer the real screen is already blank with the cursor at
-    /// home (bterm just scrolled the old content away).
+    /// home (bTerm just scrolled the old content away).
     pub fn assume_blank(&mut self) {
         self.front = blank_front(self.rows, self.cols);
         self.stale = vec![false; self.rows];
@@ -137,7 +137,7 @@ impl Renderer {
 
     /// The real terminal changed size: nothing we knew about it holds.
     pub fn resize(&mut self, rows: usize, cols: usize) {
-        // Text that was on screen before bterm started is not ours to redraw:
+        // Text that was on screen before bTerm started is not ours to redraw:
         // push it into the real terminal's scrollback instead of erasing it.
         if self.stale.iter().any(|&s| s) && !self.outer_alt {
             self.save_screen = true;
@@ -555,7 +555,7 @@ impl Renderer {
         self.invalidate_row(y);
     }
 
-    /// Leave the real terminal in a clean state when bterm exits.
+    /// Leave the real terminal in a clean state when bTerm exits.
     pub fn finish(&mut self, term: &Term, out: &mut Vec<u8>) {
         let mut buf = Vec::new();
         self.reset_pen(&mut buf);
@@ -735,7 +735,7 @@ mod tests {
 
     #[test]
     fn inline_start_leaves_earlier_output_alone() {
-        // The real screen already shows two lines; bterm starts on row 2.
+        // The real screen already shows two lines; bTerm starts on row 2.
         let mut outer = Term::new(4, 10, WidthPolicy::Fixed(WidthModel::Narrow), 100);
         let mut outer_parser = vte::Parser::new();
         outer_parser.advance(&mut outer, b"old1\r\nold2\r\n");

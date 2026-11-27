@@ -1,6 +1,6 @@
-//! The terminal bterm pretends to be.
+//! The terminal bTerm pretends to be.
 //!
-//! Programs run inside bterm talk to this emulator. It keeps the screen as a
+//! Programs run inside bTerm talk to this emulator. It keeps the screen as a
 //! grid of cells (so the renderer can replace Bangla clusters with glyphs),
 //! answers the queries that depend on that grid, and forwards everything it
 //! does not need to interpret – titles, colours, mouse and keyboard modes,
@@ -199,7 +199,7 @@ pub struct Term {
     pub title: String,
 
     /// Private modes we forwarded and that are currently set, so they can be
-    /// switched off again when bterm exits.
+    /// switched off again when bTerm exits.
     forwarded: BTreeSet<u16>,
     keypad_application: bool,
     kitty_keyboard_depth: u32,
@@ -1565,7 +1565,7 @@ impl Perform for Term {
                 self.cursor_style_set = arg(params, 0, 0) != 0;
                 self.forward_csi(params, intermediates, action);
             }
-            ('q', Some(b'>')) => self.reply(&format!("\x1bP>|bterm {}\x1b\\", env!("CARGO_PKG_VERSION"))),
+            ('q', Some(b'>')) => self.reply(&format!("\x1bP>|bTerm {}\x1b\\", env!("CARGO_PKG_VERSION"))),
             ('t', None) => match arg(params, 0, 0) {
                 14 => self.reply(&format!("\x1b[4;{};{}t", self.pixel_size.1, self.pixel_size.0)),
                 16 => {

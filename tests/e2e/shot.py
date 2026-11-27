@@ -1,4 +1,4 @@
-"""Screenshot a scripted bterm session, drawn the way a terminal that cannot
+"""Screenshot a scripted bTerm session, drawn the way a terminal that cannot
 shape text draws it: one glyph per cell from the fonts in ../../fonts.
 
     uv run --with pyte python tests/e2e/shot.py OUT.png
@@ -94,10 +94,10 @@ def main():
     s.send("git log --oneline --format='%C(yellow)%h%Creset %<(34)%s %C(cyan)%an%Creset'\r", quiet=0.6)
     s.send("grep --color=always -n বাংলা কবিতা.txt\r", quiet=0.4)
     s.send("echo \"ক্ষ জ্ঞ ন্ত্র স্ত্রী শ্রু র্ক হৃদয়\"\r", quiet=0.4)
-    shell_pane = screen_html(s, "bterm — bash, ls, git log, grep")
+    shell_pane = screen_html(s, "bTerm — bash, ls, git log, grep")
     s.send("vim -u NONE -i NONE -N -n +'set nu' +'syntax off' কবিতা.txt\r", quiet=0.9)
     s.send("2GA নতুন\x1b", quiet=0.5)
-    vim_pane = screen_html(s, "bterm — vim editing a Bangla file")
+    vim_pane = screen_html(s, "bTerm — vim editing a Bangla file")
     s.send(":q!\r", quiet=0.4)
     s.send("exit\r"); s.wait(); s.close()
     print(render([shell_pane, vim_pane], out))

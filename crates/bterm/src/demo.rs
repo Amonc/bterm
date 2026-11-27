@@ -32,14 +32,14 @@ pub fn print(widths: &ActiveWidths) -> io::Result<()> {
     };
 
     writeln!(out)?;
-    writeln!(out, "  \x1b[1mbterm demo\x1b[0m   width model: {model}")?;
+    writeln!(out, "  \x1b[1mbTerm demo\x1b[0m   width model: {model}")?;
     writeln!(out)?;
-    writeln!(out, "  \x1b[2mWithout bterm (your terminal shaping Unicode on its own):\x1b[0m")?;
+    writeln!(out, "  \x1b[2mWithout bTerm (your terminal shaping Unicode on its own):\x1b[0m")?;
     for line in SAMPLE {
         writeln!(out, "    {line}")?;
     }
     writeln!(out)?;
-    writeln!(out, "  \x1b[2mWith bterm (pre-shaped glyphs, one per cell):\x1b[0m")?;
+    writeln!(out, "  \x1b[2mWith bTerm (pre-shaped glyphs, one per cell):\x1b[0m")?;
     for line in SAMPLE {
         writeln!(out, "    {}", encode(line, widths))?;
     }
@@ -62,16 +62,16 @@ pub fn print(widths: &ActiveWidths) -> io::Result<()> {
     match font::status() {
         font::Status::Current(_) => writeln!(
             out,
-            "  The font is installed. If the \"with bterm\" lines show boxes or question marks,\n  your terminal is not using it yet: restart the terminal, or set \"{}\"\n  as its fallback (non-ASCII) font.",
+            "  The font is installed. If the \"with bTerm\" lines show boxes or question marks,\n  your terminal is not using it yet: restart the terminal, or set \"{}\"\n  as its fallback (non-ASCII) font.",
             font::FAMILY
         )?,
         font::Status::Stale { .. } => writeln!(
             out,
-            "  \x1b[33mThe installed font belongs to another bterm version.\x1b[0m Run: bterm font install"
+            "  \x1b[33mThe installed font belongs to another bTerm version.\x1b[0m Run: bterm font install"
         )?,
         font::Status::Missing => writeln!(
             out,
-            "  \x1b[33mThe font is not installed, so the \"with bterm\" lines are boxes.\x1b[0m Run: bterm font install"
+            "  \x1b[33mThe font is not installed, so the \"with bTerm\" lines are boxes.\x1b[0m Run: bterm font install"
         )?,
     }
     writeln!(out)?;

@@ -4,7 +4,7 @@
 //!
 //! Terminals draw one glyph per cell and most of them cannot shape Bangla:
 //! conjuncts fall apart, vowel signs land on the wrong side, columns drift.
-//! bterm sidesteps the problem. A companion font, *Bangla Terminal Mono*,
+//! bTerm sidesteps the problem. A companion font, *Bangla Terminal Mono*,
 //! contains every Bangla cluster already shaped and cut into cell-wide
 //! slices at private-use code points. This crate maps Unicode text to those
 //! code points:

@@ -7,7 +7,7 @@
 use crate::cluster::{is_consonant, H, ZWNJ};
 use crate::map::{is_bterm_char, ClusterMap, BLANK, FILLER, MISSING};
 
-/// Replace every bterm glyph in `text` with the Bangla it stands for.
+/// Replace every bTerm glyph in `text` with the Bangla it stands for.
 ///
 /// Slices of one cluster collapse into a single copy of the cluster, padding
 /// cells disappear, and all other characters pass through. A selection that

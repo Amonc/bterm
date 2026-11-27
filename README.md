@@ -1,14 +1,14 @@
-# bterm — Bangla in any terminal
+# bTerm — Bangla in any terminal
 
 Most terminals cannot shape Bangla: conjuncts fall apart, vowel signs land on
-the wrong side of their letter, and columns drift. **bterm** fixes that
+the wrong side of their letter, and columns drift. **bTerm** fixes that
 without changing your terminal or your programs. Run your shell inside it and
 everything — `ls`, `cat`, `git log`, `vim`, `less`, scripts, any CLI — shows
 correct Bangla.
 
-![bterm demo](docs/images/demo.png)
+![bTerm demo](docs/images/demo.png)
 
-It works like [bicon](https://github.com/behdad/bicon) does for Arabic: bterm
+It works like [bicon](https://github.com/behdad/bicon) does for Arabic: bTerm
 sits between your programs and the terminal (like tmux), shapes the text itself,
 and hands the terminal simple, pre-drawn glyphs from its own font, **Bangla
 Terminal Mono**, one glyph per cell. The terminal only has to draw fixed-width
@@ -41,18 +41,18 @@ bterm                  # your shell, with Bangla rendering
 bterm -- vim notes.md  # one program
 ```
 
-Inside bterm, press **Ctrl-]** and then:
+Inside bTerm, press **Ctrl-]** and then:
 
 | key | does |
 |-----|------|
 | `[` | copy mode: move with arrows or `hjkl`, `v` select, `V` lines, `y` copy, `q` quit |
-| `m` | switch between bterm's glyphs and plain Unicode |
+| `m` | switch between bTerm's glyphs and plain Unicode |
 | `w` | cycle the width model |
 | `r` | redraw the screen |
 | `?` | show the keys |
 | `Ctrl-]` | send a literal Ctrl-] |
 
-**Copy and paste.** Copying with the mouse gives real Bangla text: while bterm
+**Copy and paste.** Copying with the mouse gives real Bangla text: while bTerm
 runs it watches the clipboard and replaces its glyphs with the Unicode text
 they stand for. Over SSH, use copy mode (it copies through the terminal with
 OSC 52), or fix a copied text afterwards with `pbpaste | bterm decode`.
@@ -68,13 +68,13 @@ bterm font status|install|uninstall|export DIR
 
 ## How it works
 
-![a song with ASCII art, drawn by bterm](docs/images/song.png)
+![a song with ASCII art, drawn by bTerm](docs/images/song.png)
 
 1. **Clusters.** Text is split into Bangla orthographic clusters (Unicode 15.1
    rules plus the `অ্যা` extension HarfBuzz uses).
 2. **Cells.** Every program decides on its own how many cells a cluster takes,
    and they disagree: glibc, vim, less and git give vowel signs like া ি ে their
-   own cell; macOS's C library and zsh do not. bterm follows the program in
+   own cell; macOS's C library and zsh do not. bTerm follows the program in
    front, so columns never drift:
    * on Linux it asks the C library, like the programs do;
    * on macOS it draws every vowel sign in its own cell (the readable layout)
@@ -91,7 +91,7 @@ width wherever it appears. Spare room in a cell is shared evenly, so lines have
 a steady rhythm. It covers about 6,300 clusters (99.99 % of real-world Bangla
 text) in Regular and Bold.
 
-The font contains no ordinary Bangla characters and is only useful with bterm.
+The font contains no ordinary Bangla characters and is only useful with bTerm.
 
 ## Limits
 

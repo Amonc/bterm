@@ -26,7 +26,7 @@ of a word:
     alt + 2n            n-cell variant (n >= 2): last slice without the right bridge
 
 Assignments are pinned in ``data/codepoints.tsv`` and only ever appended to,
-so a newer bterm keeps working with an older installed font (clusters added
+so a newer bTerm keeps working with an older installed font (clusters added
 later simply fall back) and vice versa.
 """
 
@@ -123,7 +123,7 @@ class Lock:
         if self.path is None:
             return
         with open(self.path, "w", encoding="utf-8") as fh:
-            fh.write("# bterm code point assignments: base<TAB>alt<TAB>cluster\n")
+            fh.write("# bTerm code point assignments: base<TAB>alt<TAB>cluster\n")
             fh.write("# APPEND-ONLY. Never edit, reorder or reuse a line: installed fonts depend on it.\n")
             for key, cp in sorted(self.base.items(), key=lambda kv: kv[1]):
                 alt = self.alt.get(key)
@@ -274,16 +274,16 @@ def write_font(asm: Assembler, design: Design, path: Path, *, family: str, style
     ps_name = family.replace(" ", "") + "-" + style
     fb.setupNameTable(
         {
-            "copyright": f"Copyright 2026 The bterm Authors. Glyph outlines derived from: {source_notice}",
+            "copyright": f"Copyright 2026 The bTerm Authors. Glyph outlines derived from: {source_notice}",
             "familyName": family,
             "styleName": style,
             "uniqueFontIdentifier": f"{version};BTRM;{ps_name};{map_id}",
             "fullName": f"{family} {style}" if style != "Regular" else family,
             "version": f"Version {version}; bterm-map {map_id}",
             "psName": ps_name,
-            "manufacturer": "bterm",
+            "manufacturer": "bTerm",
             "description": (
-                "Display-only font for the bterm terminal wrapper. It contains pre-shaped Bangla "
+                "Display-only font for the bTerm terminal wrapper. It contains pre-shaped Bangla "
                 "clusters cut into fixed-width cells and mapped to private-use code points. "
                 "It has no Unicode Bangla characters and is useless without bterm."
             ),

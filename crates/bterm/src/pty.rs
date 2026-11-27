@@ -73,7 +73,7 @@ pub fn set_nonblocking(fd: RawFd) -> io::Result<()> {
 /// Start `argv` on a new pty of size `ws`, with `env` added to its environment.
 ///
 /// `termios` gives the child the line settings the user's terminal had before
-/// bterm switched it to raw mode.
+/// bTerm switched it to raw mode.
 pub fn spawn(argv: &[String], ws: &libc::winsize, termios: Option<&libc::termios>, env: &[(String, String)]) -> io::Result<Child> {
     if argv.is_empty() {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "no command"));
@@ -84,7 +84,7 @@ pub fn spawn(argv: &[String], ws: &libc::winsize, termios: Option<&libc::termios
     let mut c_argv: Vec<*const libc::c_char> = c_args.iter().map(|a| a.as_ptr()).collect();
     c_argv.push(std::ptr::null());
     let c_env: Vec<(CString, CString)> = env.iter().map(|(k, v)| Ok((to_c(k)?, to_c(v)?))).collect::<io::Result<_>>()?;
-    let fail_msg = format!("bterm: cannot run {}: ", argv[0]);
+    let fail_msg = format!("bTerm: cannot run {}: ", argv[0]);
 
     let mut master: RawFd = -1;
     let mut slave: RawFd = -1;
@@ -103,7 +103,7 @@ pub fn spawn(argv: &[String], ws: &libc::winsize, termios: Option<&libc::termios
         return Err(io::Error::last_os_error());
     }
 
-    // SAFETY: bterm is single-threaded here. The child only calls
+    // SAFETY: bTerm is single-threaded here. The child only calls
     // async-signal-safe functions (plus setenv, safe without other threads)
     // before exec.
     let pid = unsafe { libc::fork() };
@@ -126,7 +126,7 @@ pub fn spawn(argv: &[String], ws: &libc::winsize, termios: Option<&libc::termios
             if slave > 2 {
                 libc::close(slave);
             }
-            // Undo what bterm set up for itself.
+            // Undo what bTerm set up for itself.
             let mut set: libc::sigset_t = std::mem::zeroed();
             libc::sigemptyset(&mut set);
             libc::sigprocmask(libc::SIG_SETMASK, &set, std::ptr::null_mut());

@@ -57,7 +57,7 @@ def main(argv=None) -> int:
 
     total = sum(counts.values())
     with open(args.out, "w", encoding="utf-8") as fh:
-        fh.write(f"# bterm cluster frequencies; total={total}\n")
+        fh.write(f"# bTerm cluster frequencies; total={total}\n")
         for cluster, c in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])):
             fh.write(f"{cluster}\t{c}\n")
     print(f"wrote {args.out}: {len(counts)} clusters, {total} occurrences", file=sys.stderr)

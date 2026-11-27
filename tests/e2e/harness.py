@@ -1,7 +1,7 @@
-"""Drive bterm inside a scripted terminal.
+"""Drive bTerm inside a scripted terminal.
 
-The "real terminal" is pyte, an independent VT emulator: bterm's output is
-fed into it, and its answers to bterm's start-up queries (cursor position,
+The "real terminal" is pyte, an independent VT emulator: bTerm's output is
+fed into it, and its answers to bTerm's start-up queries (cursor position,
 device attributes) are written back, exactly as a terminal would.
 """
 from __future__ import annotations
@@ -23,7 +23,7 @@ class Screen(pyte.HistoryScreen):
         if not private:
             super().select_graphic_rendition(*attrs)
 
-    # pyte has no alternate screen; real terminals do, and bterm relies on it
+    # pyte has no alternate screen; real terminals do, and bTerm relies on it
     # to get the shell's screen back after vim or less.
     _ALT = {47, 1047, 1049}
 

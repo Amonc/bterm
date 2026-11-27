@@ -64,7 +64,7 @@ pub enum MapError {
 impl fmt::Display for MapError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            MapError::BadMagic => f.write_str("not a bterm cluster map (or an unsupported version)"),
+            MapError::BadMagic => f.write_str("not a bTerm cluster map (or an unsupported version)"),
             MapError::Truncated => f.write_str("cluster map is truncated"),
             MapError::BadKey => f.write_str("cluster map contains an invalid key"),
         }

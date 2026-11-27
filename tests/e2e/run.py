@@ -1,4 +1,4 @@
-"""End-to-end checks for the bterm wrapper. Run:  uv run --with pyte python tests/e2e/run.py [filter]"""
+"""End-to-end checks for the bTerm wrapper. Run:  uv run --with pyte python tests/e2e/run.py [filter]"""
 import os, subprocess, sys, tempfile, time, traceback
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from harness import Session, bterm, BTERM
@@ -22,7 +22,7 @@ def test(fn):
 os.environ["BTERM_CLIPBOARD"] = "osc52"   # never touch the real clipboard from tests
 
 def osc52(raw):
-    """Text of the last clipboard write found in bterm's output."""
+    """Text of the last clipboard write found in bTerm's output."""
     import base64, re
     hits = re.findall(rb"\x1b\]52;c;([A-Za-z0-9+/=]*)\x1b\\", bytes(raw))
     return base64.b64decode(hits[-1]).decode() if hits else None
@@ -171,13 +171,13 @@ def git_padding_lines_up_because_git_measures_wide():
 def resize_rewraps_instead_of_cutting_text():
     env = dict(os.environ); env.update(PS1="$ ", HISTFILE="/dev/null", BASH_SILENCE_DEPRECATION_WARNING="1")
     s = bterm("-w", "wide", "--", "/bin/bash", "--norc", "--noprofile", rows=10, cols=60, env=env,
-              prefill=b"before bterm\r\n")
+              prefill=b"before bTerm\r\n")
     s.pump(0.5)
     s.send("echo 'আমার সোনার বাংলা, আমি তোমায় ভালোবাসি'\r", quiet=0.5)
     s.resize(10, 30)
     s.resize(10, 60)
     assert "আমার সোনার বাংলা, আমি তোমায় ভালোবাসি" in [decode(l) for l in s.lines()], [decode(l) for l in s.lines()]
-    assert "before bterm" in s.history(), s.history()[:3]
+    assert "before bTerm" in s.history(), s.history()[:3]
     s.send("exit\r"); s.wait()
 
 @test
@@ -237,7 +237,7 @@ def copy_mode_puts_unicode_on_the_clipboard():
 
 @test
 def slow_terminal_answers_do_not_leak_into_the_shell():
-    # The real terminal answers bterm's start-up questions only after bterm
+    # The real terminal answers bTerm's start-up questions only after bTerm
     # has stopped waiting for them (think: a laggy SSH link).
     env = dict(os.environ); env.update(PS1="$ ", HISTFILE="/dev/null", BASH_SILENCE_DEPRECATION_WARNING="1")
     s = bterm("--", "/bin/bash", "--norc", "--noprofile", rows=8, cols=50, env=env, answer_delay=1.2)

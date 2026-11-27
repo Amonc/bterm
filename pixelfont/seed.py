@@ -11,7 +11,7 @@ def y_of(i):
     return TOP - i
 
 blocks = Path(sys.argv[1]).read_text(encoding="utf-8").strip().split("\n\n")
-out = ["# bterm pixel font: Bangla design source",
+out = ["# bTerm pixel font: Bangla design source",
        "# Grid: 12 px per cell, 24 rows from y=17 (top) to y=-6 (bottom); baseline below y=0.",
        "# Headline: rows y=12 and y=11. '#' = ink, '.' = empty.",
        ""]

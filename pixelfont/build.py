@@ -32,7 +32,7 @@ from bterm_fontgen.fit import Design  # noqa: E402
 
 VERSION = "0.2.0"
 FAMILY = "Bangla Terminal Mono"
-NOTICE = ("Pixel design by the bterm authors, traced from the centre lines of Noto Sans Bengali, "
+NOTICE = ("Pixel design by the bTerm authors, traced from the centre lines of Noto Sans Bengali, "
           "Copyright 2022 The Noto Project Authors (https://github.com/notofonts/bengali), SIL OFL 1.1")
 STYLES = {
     # brush width / height in design pixels (at R=2); Regular matches compose's defaults

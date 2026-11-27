@@ -1,8 +1,8 @@
-//! Character widths as the programs running inside bterm see them.
+//! Character widths as the programs running inside bTerm see them.
 //!
 //! Almost every command-line program asks the C library (`wcwidth`) how wide
 //! a character is, and the answer for Bangla differs between systems: glibc
-//! gives spacing vowel signs one cell, macOS gives them none. bterm is on the
+//! gives spacing vowel signs one cell, macOS gives them none. bTerm is on the
 //! same machine as those programs, so by default it simply asks the same
 //! question and always agrees with them.
 

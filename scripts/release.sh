@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build a bterm release.
+# Build a bTerm release.
 #
 #   scripts/release.sh            test, build and package for this machine
 #   scripts/release.sh --fonts    also regenerate the pixel fonts first (~3 min)
@@ -45,7 +45,7 @@ step "tests"
 cargo test --workspace --quiet
 (cd tests/e2e && uv run --quiet --with pyte python run.py)
 
-package() { # $1 = target name, $2 = path to the bterm binary
+package() { # $1 = target name, $2 = path to the bTerm binary
   local name="bterm-$VERSION-$1" dir
   dir=$(mktemp -d)/$name
   mkdir -p "$dir/fonts"

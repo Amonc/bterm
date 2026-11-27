@@ -1,10 +1,10 @@
 //! Make ordinary mouse copy give real Bangla.
 //!
-//! The terminal copies what it draws, and bterm draws private-use glyphs, so
+//! The terminal copies what it draws, and bTerm draws private-use glyphs, so
 //! a normal copy puts glyph codes on the clipboard. While bterm runs, this
-//! watcher checks the clipboard twice a second and, when it finds bterm's
+//! watcher checks the clipboard twice a second and, when it finds bTerm's
 //! glyphs there, replaces them with the Unicode text they stand for. Text
-//! without bterm glyphs is never touched.
+//! without bTerm glyphs is never touched.
 
 use std::io::Write;
 use std::process::{Command, Stdio};

@@ -23,7 +23,7 @@ pub struct Config {
     /// `None` = decide automatically.
     pub mode: Option<RenderMode>,
     pub history: usize,
-    /// Byte that starts a bterm command (default Ctrl-]).
+    /// Byte that starts a bTerm command (default Ctrl-]).
     pub prefix: u8,
     /// Follow the foreground program's own idea of widths (vim, less, git ...).
     pub profiles: Option<Profiles>,
@@ -464,7 +464,7 @@ impl App {
             let native = copy::to_clipboard(&text, &mut self.out);
             let n = text.chars().count();
             let how = if native { "" } else { " via OSC 52" };
-            self.flash(&format!("bterm: copied {n} character{}{how}", if n == 1 { "" } else { "s" }));
+            self.flash(&format!("bTerm: copied {n} character{}{how}", if n == 1 { "" } else { "s" }));
         }
     }
 
@@ -478,7 +478,7 @@ impl App {
                     RenderMode::Passthrough => RenderMode::Font,
                 };
                 self.term.damage_all = true;
-                self.flash(&format!("bterm: render mode {}", self.renderer.mode.name()));
+                self.flash(&format!("bTerm: render mode {}", self.renderer.mode.name()));
             }
             b'w' => {
                 let next = match self.term.width_policy() {
@@ -488,7 +488,7 @@ impl App {
                     WidthPolicy::Fixed(WidthModel::Grapheme) => WidthPolicy::System,
                 };
                 self.term.set_width_policy(next);
-                self.flash(&format!("bterm: width model {} (applies to new output)", describe_policy(next)));
+                self.flash(&format!("bTerm: width model {} (applies to new output)", describe_policy(next)));
             }
             b'r' | b'l' => {
                 self.renderer.invalidate();
@@ -500,7 +500,7 @@ impl App {
             }
             b'?' | b'h' => {
                 let p = prefix_name(self.cfg.prefix);
-                self.flash(&format!("bterm: {p} [ copy · {p} m mode · {p} w widths · {p} r redraw · {p} {p} send {p}"));
+                self.flash(&format!("bTerm: {p} [ copy · {p} m mode · {p} w widths · {p} r redraw · {p} {p} send {p}"));
             }
             other => {
                 // Not ours: give both keys to the program.
@@ -623,7 +623,7 @@ pub fn run(cfg: Config) -> io::Result<i32> {
     // SAFETY: isatty only inspects the descriptor.
     let on_tty = unsafe { libc::isatty(STDIN) == 1 && libc::isatty(STDOUT) == 1 };
     if !on_tty || std::env::var_os("BTERM").is_some() {
-        // Nothing to draw on (a pipe), or already inside bterm: just run it.
+        // Nothing to draw on (a pipe), or already inside bTerm: just run it.
         return exec_directly(&cfg.command);
     }
     let ws = pty::window_size(STDOUT)
@@ -709,7 +709,7 @@ pub fn run(cfg: Config) -> io::Result<i32> {
         late: probed.missing.clone(),
     };
 
-    // Until bterm can see which program is in front, assume the one it started.
+    // Until bTerm can see which program is in front, assume the one it started.
     if let Some(profiles) = &app.cfg.profiles {
         let first = app.cfg.command[0].clone();
         app.term.set_profile(profiles.lookup(&first));
@@ -718,10 +718,10 @@ pub fn run(cfg: Config) -> io::Result<i32> {
     }
 
     if mode == RenderMode::Passthrough && app.cfg.mode.is_none() {
-        app.flash("bterm: font not installed, showing unshaped text. Run: bterm font install");
+        app.flash("bTerm: font not installed, showing unshaped text. Run: bterm font install");
         app.flash_until = Some(Instant::now() + Duration::from_millis(4000));
     } else if probed.glyph_advance == Some(2) {
-        app.flash("bterm: this terminal draws private-use characters double-width; set ambiguous width to narrow");
+        app.flash("bTerm: this terminal draws private-use characters double-width; set ambiguous width to narrow");
         app.flash_until = Some(Instant::now() + Duration::from_millis(5000));
     }
     app.flush()?;
@@ -761,7 +761,7 @@ pub fn run(cfg: Config) -> io::Result<i32> {
             // SAFETY: our own child's process group.
             unsafe { libc::kill(-app.child.pid, libc::SIGHUP) };
             return Err(io::Error::other(format!(
-                "internal error, the session was closed.\n  {what}\n  Please report this to the bterm maintainers, with the message above"
+                "internal error, the session was closed.\n  {what}\n  Please report this to the bTerm maintainers, with the message above"
             )));
         }
     };

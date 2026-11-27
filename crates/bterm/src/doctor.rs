@@ -1,4 +1,4 @@
-//! `bterm doctor`: what bterm sees about this machine and terminal, and how to
+//! `bterm doctor`: what bTerm sees about this machine and terminal, and how to
 //! fix the usual problems.
 
 use std::io::{self, IsTerminal, Write};
@@ -22,7 +22,7 @@ pub fn run(policy: &WidthPolicy) -> io::Result<()> {
         (false, false) => "!!",
     };
 
-    writeln!(out, "bterm {} (font map {})", env!("CARGO_PKG_VERSION"), ClusterMap::embedded().id())?;
+    writeln!(out, "bTerm {} (font map {})", env!("CARGO_PKG_VERSION"), ClusterMap::embedded().id())?;
     writeln!(out)?;
 
     // Font
@@ -31,7 +31,7 @@ pub fn run(policy: &WidthPolicy) -> io::Result<()> {
     match &status {
         font::Status::Current(p) => writeln!(out, "[{}] font: {} at {}", ok(true), font::FAMILY, p.display())?,
         font::Status::Stale { path, .. } => {
-            writeln!(out, "[{}] font: {} is from another bterm version ({})", ok(false), font::FAMILY, path.display())?;
+            writeln!(out, "[{}] font: {} is from another bTerm version ({})", ok(false), font::FAMILY, path.display())?;
             writeln!(out, "     fix: bterm font install, then restart the terminal")?;
         }
         font::Status::Missing => {
@@ -56,7 +56,7 @@ pub fn run(policy: &WidthPolicy) -> io::Result<()> {
     let program = std::env::var("TERM_PROGRAM").unwrap_or_default();
     writeln!(out, "[{}] TERM={} TERM_PROGRAM={}", ok(!term.is_empty() && term != "dumb"), term, program)?;
     if std::env::var_os("BTERM").is_some() {
-        writeln!(out, "     (running inside bterm)")?;
+        writeln!(out, "     (running inside bTerm)")?;
     }
 
     if io::stdin().is_terminal() && io::stdout().is_terminal() && std::env::var_os("BTERM").is_none() {
@@ -66,9 +66,9 @@ pub fn run(policy: &WidthPolicy) -> io::Result<()> {
         pty::set_termios(0, &saved)?;
         write!(out, "\r")?;
         match probe.glyph_advance {
-            Some(1) => writeln!(out, "[{}] the terminal draws bterm glyphs one cell wide", ok(true))?,
+            Some(1) => writeln!(out, "[{}] the terminal draws bTerm glyphs one cell wide", ok(true))?,
             Some(n) => {
-                writeln!(out, "[{}] the terminal draws bterm glyphs {} cells wide", ok(false), n)?;
+                writeln!(out, "[{}] the terminal draws bTerm glyphs {} cells wide", ok(false), n)?;
                 writeln!(out, "     fix: set \"ambiguous width\" / \"treat ambiguous-width characters as\" to narrow (single)")?;
             }
             None => writeln!(out, "[??] the terminal did not answer cursor-position queries")?,

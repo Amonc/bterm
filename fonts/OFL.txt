@@ -1,4 +1,4 @@
-Copyright 2026 The bterm Authors.
+Copyright 2026 The bTerm Authors.
 Glyph outlines traced from Noto Sans Bengali,
 Copyright 2022 The Noto Project Authors (https://github.com/notofonts/bengali)
 

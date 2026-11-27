@@ -1,8 +1,8 @@
-//! Copy mode: select text on bterm's own screen and history, and put the
+//! Copy mode: select text on bTerm's own screen and history, and put the
 //! *Unicode* text on the clipboard.
 //!
 //! Selecting with the mouse in the real terminal copies the private-use
-//! glyphs it was given (fix those with `bterm decode`). bterm still knows the
+//! glyphs it was given (fix those with `bterm decode`). bTerm still knows the
 //! original text of every cell, so its own selection is always real Bangla.
 
 use std::io::Write;

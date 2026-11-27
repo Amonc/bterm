@@ -19,7 +19,7 @@ static FONTS: &[(&str, &[u8])] = &[
 pub enum Status {
     /// Installed and built for the same map as this binary.
     Current(PathBuf),
-    /// Installed, but for another version of bterm (the map id differs).
+    /// Installed, but for another version of bTerm (the map id differs).
     Stale { path: PathBuf, found: String },
     Missing,
 }

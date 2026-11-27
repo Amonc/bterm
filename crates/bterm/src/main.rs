@@ -1,4 +1,4 @@
-//! bterm — Bangla text that works in any terminal.
+//! bTerm — Bangla text that works in any terminal.
 
 mod app;
 mod cell;
@@ -23,7 +23,7 @@ use syswidth::{ActiveWidths, WidthPolicy};
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 const HELP: &str = "\
-bterm — Bangla text that works in any terminal
+bTerm — Bangla text that works in any terminal
 
 USAGE
     bterm [OPTIONS] [COMMAND [ARGS...]]   run COMMAND (default: your shell) with Bangla rendering
@@ -31,7 +31,7 @@ USAGE
     bterm decode [TEXT...]                turn copied glyphs back into Unicode Bangla
     bterm font <install|uninstall|status|export DIR>
     bterm demo                            print a sample to check that the font is picked up
-    bterm doctor                          report what bterm detected about this terminal
+    bterm doctor                          report what bTerm detected about this terminal
 
 OPTIONS
     -w, --width MODEL    how wide the programs you run believe Bangla is:
@@ -43,13 +43,13 @@ OPTIONS
                          passthrough  leave Unicode to the terminal, only keep columns aligned
                          auto         font if it is installed, else passthrough (default)
         --history N      lines kept for copy mode (default 10000)
-        --prefix KEY     key that starts a bterm command (default ctrl-])
+        --prefix KEY     key that starts a bTerm command (default ctrl-])
         --profile P      width model for one program, e.g. --profile nvim=grapheme
                          (built in: vim, less, man and git are wide; also $BTERM_PROFILES)
         --no-profiles    use one width model for every program
         --exact-cursor   do not move the cursor to the start of a cluster
 
-KEYS (inside bterm, after the prefix key Ctrl-])
+KEYS (inside bTerm, after the prefix key Ctrl-])
     [  copy mode: select text, copies real Unicode Bangla
          arrows/hjkl move · v select · V lines · y copy · q quit
     m  switch font / passthrough      w  cycle width model
@@ -67,7 +67,7 @@ fn main() -> ExitCode {
     match run(args) {
         Ok(code) => code,
         Err(msg) => {
-            eprintln!("bterm: {msg}");
+            eprintln!("bTerm: {msg}");
             ExitCode::from(2)
         }
     }
@@ -96,7 +96,7 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
                 return Ok(ExitCode::SUCCESS);
             }
             "-V" | "--version" => {
-                println!("bterm {VERSION} (font map {})", ClusterMap::embedded().id());
+                println!("bTerm {VERSION} (font map {})", ClusterMap::embedded().id());
                 return Ok(ExitCode::SUCCESS);
             }
             "-w" | "--width" => {
@@ -150,7 +150,7 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
         "encode" => cmd_encode(&opts, &rest[1..]),
         "decode" => cmd_decode(&rest[1..]),
         "fix-clipboard" => {
-            // One-off: turn bterm glyphs on the clipboard into Bangla.
+            // One-off: turn bTerm glyphs on the clipboard into Bangla.
             let w = clipwatch::start().ok_or("no clipboard tool available")?;
             std::thread::sleep(std::time::Duration::from_millis(1200));
             drop(w);
@@ -346,10 +346,10 @@ fn cmd_font(args: &[String]) -> Result<ExitCode, String> {
         }
         "status" => {
             match font::status() {
-                font::Status::Current(p) => println!("{}: installed, matches this bterm ({})", font::FAMILY, p.display()),
+                font::Status::Current(p) => println!("{}: installed, matches this bTerm ({})", font::FAMILY, p.display()),
                 font::Status::Stale { path, found } => {
                     println!(
-                        "{}: installed at {} but built for another bterm (font map {found}, this bterm needs {}).",
+                        "{}: installed at {} but built for another bTerm (font map {found}, this bTerm needs {}).",
                         font::FAMILY,
                         path.display(),
                         ClusterMap::embedded().id()
