@@ -62,6 +62,14 @@ cargo build --release --quiet
 HOST=$(rustc -vV | sed -n 's/host: //p')
 package "$HOST" target/release/bterm
 
+# On an Apple Silicon Mac, also build for Intel Macs when that target is installed
+# (rustup target add x86_64-apple-darwin).
+if [ "$HOST" = aarch64-apple-darwin ] && rustup target list --installed | grep -q x86_64-apple-darwin; then
+  step "build for Intel Macs"
+  cargo build --release --quiet --target x86_64-apple-darwin
+  package x86_64-apple-darwin target/x86_64-apple-darwin/release/bterm
+fi
+
 if [ $LINUX = 1 ]; then
   for arch in arm64 amd64; do
     step "build for linux/$arch (Docker)"

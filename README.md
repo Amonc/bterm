@@ -69,7 +69,23 @@ you would use tmux, and everything in it shows correct Bangla: `ls`, `cat`,
 
 ## Install
 
-### Download (macOS and Linux)
+### Homebrew (macOS and Linux)
+
+```sh
+brew install amonc/tap/bterm
+bterm font install
+```
+
+### Install script (macOS and Linux)
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Amonc/bterm/main/install.sh | sh
+```
+
+It downloads the latest release for your machine, verifies its checksum, and
+installs the `bterm` command and the font.
+
+### Manual download
 
 Get the archive for your machine from the
 [latest release](https://github.com/Amonc/bterm/releases/latest), then:
@@ -81,11 +97,8 @@ sudo install bterm /usr/local/bin/     # or copy it anywhere on your PATH
 bterm font install                     # installs the Bangla Terminal Mono font for your user
 ```
 
-On macOS, a downloaded binary is blocked until you clear the quarantine flag:
-
-```sh
-xattr -d com.apple.quarantine /usr/local/bin/bterm
-```
+On macOS, a binary downloaded with a browser is blocked until you clear the
+quarantine flag: `xattr -d com.apple.quarantine /usr/local/bin/bterm`.
 
 ### From source
 

@@ -35,7 +35,7 @@ dependencies = [
 
 [[package]]
 name = "bterm"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "brotli-decompressor",
  "bterm-core",
@@ -45,7 +45,7 @@ dependencies = [
 
 [[package]]
 name = "bterm-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "unicode-width",
 ]
