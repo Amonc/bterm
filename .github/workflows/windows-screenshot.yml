@@ -1,0 +1,33 @@
+name: windows-screenshot
+# Real Windows Terminal screenshots of bTerm, for checking by eye.
+on:
+  push:
+    branches: [windows]
+  workflow_dispatch:
+jobs:
+  shot:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release
+      - name: Install the font
+        run: target\release\bterm.exe font install
+      - name: Get Windows Terminal (portable zip, latest release)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download -R microsoft/terminal --pattern "Microsoft.WindowsTerminal_*_x64.zip" -D wt-download
+          Expand-Archive (Get-ChildItem wt-download\*.zip)[0].FullName -DestinationPath wt
+          $dir = (Get-ChildItem wt -Directory)[0].FullName
+          Get-ChildItem $dir | Select-Object -First 5 | Format-Table Name
+          "WT_DIR=$dir" >> $env:GITHUB_ENV
+      - name: Screenshots
+        shell: pwsh
+        run: tests/windows/screenshot.ps1 -Bterm target\release\bterm.exe -Wt $env:WT_DIR
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-terminal-screenshots
+          path: screenshots
