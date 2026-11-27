@@ -9,7 +9,7 @@
 <p align="center">
   <a href="https://github.com/Amonc/bterm/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/Amonc/bterm?color=2ea44f"></a>
   <a href="https://github.com/Amonc/bterm/actions/workflows/ci.yml"><img alt="tests" src="https://github.com/Amonc/bterm/actions/workflows/ci.yml/badge.svg"></a>
-  <img alt="platforms" src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux-blue">
+  <img alt="platforms" src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-blue">
   <img alt="licence" src="https://img.shields.io/badge/licence-MIT%20%2F%20Apache--2.0-lightgrey">
 </p>
 
@@ -91,6 +91,35 @@ patterns in nearly every word.
 
 ## Install
 
+### Windows
+
+In PowerShell (no administrator rights needed):
+
+```powershell
+irm https://raw.githubusercontent.com/Amonc/bterm/main/install.ps1 | iex
+```
+
+It downloads the latest release, checks its checksum, installs `bterm.exe` for
+your user, adds it to `PATH` and installs the font. Then one setting in
+**Windows Terminal 1.21 or newer**:
+
+> Settings › Profiles › Defaults › Appearance › Font face:
+> `Cascadia Mono, Bangla Terminal Mono`
+
+Open a new tab and run `bterm demo`. Needs Windows 10 (version 2004) or
+Windows 11 with Windows Terminal; `npm install -g bterm-cli` works too.
+
+<table>
+  <tr>
+    <th width="50%">Windows Terminal without bTerm</th>
+    <th width="50%">With bTerm</th>
+  </tr>
+  <tr>
+    <td><img src="docs/images/windows-without-bterm.png" alt="Bangla in Windows Terminal without bTerm: vowel signs detached and letters overlapping"></td>
+    <td><img src="docs/images/windows-with-bterm.png" alt="The same text in Windows Terminal with bTerm: every word shaped correctly"></td>
+  </tr>
+</table>
+
 ### Homebrew (macOS and Linux)
 
 ```sh
@@ -107,7 +136,7 @@ curl -fsSL https://raw.githubusercontent.com/Amonc/bterm/main/install.sh | sh
 It downloads the latest release for your machine, verifies its checksum, and
 installs the `bterm` command and the font.
 
-### npm (macOS and Linux)
+### npm (macOS, Linux and Windows)
 
 ```sh
 npm install -g bterm-cli
@@ -260,7 +289,10 @@ same for Arabic, applied to Bangla.
    they disagree. glibc, vim, less and git give vowel signs such as `া ি ে`
    their own cell; macOS's C library and zsh do not. bTerm follows the program
    in front, so columns never drift. On macOS it also translates the cursor
-   movements of shells, which count the narrow way.
+   movements of shells, which count the narrow way. On Windows every program
+   reaches bTerm through the console (ConPTY), which counts every character,
+   vowel signs and hasanta included, as one column; bTerm lays the text out
+   compactly and translates the console's cursor movement and line wrapping.
 3. **Glyphs.** Each cluster maps to private-use code points in the font, drawn
    across exactly that many cells. Unicode has no ready-made presentation forms
    for Bangla, so bTerm ships its own.
@@ -290,8 +322,11 @@ bTerm needs a terminal that can use an installed font as a fallback.
 | WezTerm | `font = wezterm.font_with_fallback { 'Your Font', 'Bangla Terminal Mono' }` |
 | Ghostty | add a second `font-family = Bangla Terminal Mono` line |
 | VS Code terminal | `"terminal.integrated.fontFamily": "Your Font, 'Bangla Terminal Mono'"` |
+| Windows Terminal (1.21+) | Font face: `Cascadia Mono, Bangla Terminal Mono` |
 
-Tested end to end on macOS (Terminal.app) and in Debian Linux. The other
+Tested end to end on macOS (Terminal.app), in Debian Linux, and on Windows
+(Windows Terminal 1.25 on Windows Server 2025; the test suite also runs on
+Windows Server 2022). The other
 settings above come from each terminal's documentation; `bterm doctor` prints
 the one for the terminal you are in. Reports for more terminals are welcome.
 
@@ -316,7 +351,13 @@ the one for the terminal you are in. Reports for more terminals are welcome.
   Bangla file names can be slightly uneven.
 - A program that runs for less than about 20 ms from a shell may be laid out
   with the shell's width model instead of its own.
-- Windows is not supported.
+- Windows: the classic console window (`conhost`) cannot use a fallback font,
+  so use Windows Terminal. Windows PowerShell 5's line editor drops vowel signs
+  from Bangla you *type* (output is fine); PowerShell 7 does not, and bTerm
+  starts it when it is installed (`winget install Microsoft.PowerShell`).
+- Windows: where the console wraps a long line in the middle of a word, the
+  rest of the word continues on the next row, as the console itself lays it
+  out.
 
 ## For developers
 
@@ -338,10 +379,13 @@ assert_eq!(decode(&shown), "বাংলা");
 
 ```text
 crates/bterm-core   clusters, widths, cluster map, encode/decode     Rust
-crates/bterm        the wrapper: pty, terminal emulator, renderer    Rust
+crates/bterm        the wrapper: terminal emulator, renderer         Rust
+crates/bterm/src/sys   pty + poll (Unix), ConPTY + threads (Windows)
 pixelfont/          the pixel font generator                         Python
 fontgen/            Bangla data, corpus counts, code point table     Python
 tests/e2e/          end-to-end checks against real programs          Python
+crates/bterm/tests/ Windows end-to-end checks inside a real ConPTY    Rust
+tests/windows/      Windows Terminal screenshots (CI)                PowerShell
 scripts/            release build, README screenshots
 ```
 

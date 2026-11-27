@@ -1,0 +1,51 @@
+name: release-windows
+# Builds the Windows downloads and attaches them to a published release.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to attach the Windows builds to (e.g. v0.2.0)
+        required: true
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [x86_64-pc-windows-msvc, aarch64-pc-windows-msvc]
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - run: cargo build --release --target ${{ matrix.target }}
+      - name: Package
+        shell: pwsh
+        run: |
+          $version = $env:TAG.TrimStart('v')
+          $name = "bterm-$version-${{ matrix.target }}"
+          New-Item -ItemType Directory -Force "dist\$name\fonts" | Out-Null
+          Copy-Item "target\${{ matrix.target }}\release\bterm.exe" "dist\$name\"
+          Copy-Item README.md, LICENSE-MIT, LICENSE-APACHE "dist\$name\"
+          Copy-Item fonts\OFL.txt "dist\$name\fonts\"
+          # The fonts travel inside bterm.exe; write them out for people who
+          # install them by hand. (An ARM build cannot run here, so use the
+          # x64 one built for this machine.)
+          cargo build --release
+          target\release\bterm.exe font export "dist\$name\fonts"
+          Compress-Archive "dist\$name" "dist\$name.zip"
+          $hash = (Get-FileHash "dist\$name.zip" -Algorithm SHA256).Hash.ToLower()
+          "$hash  $name.zip" | Set-Content -NoNewline -Encoding ascii "dist\$name.zip.sha256"
+          Get-ChildItem dist
+      - name: Attach to the release
+        shell: pwsh
+        run: gh release upload $env:TAG (Get-ChildItem dist\*.zip, dist\*.sha256).FullName --clobber

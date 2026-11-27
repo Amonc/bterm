@@ -1,8 +1,6 @@
 name: windows-screenshot
 # Real Windows Terminal screenshots of bTerm, for checking by eye.
 on:
-  push:
-    branches: [windows]
   workflow_dispatch:
 jobs:
   shot:

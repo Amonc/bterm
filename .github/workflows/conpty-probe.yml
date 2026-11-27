@@ -1,8 +1,7 @@
 name: conpty-probe
+# Run by hand: what does ConPTY send for Bangla on this Windows version?
 on:
-  push:
-    branches: [windows]
-    paths: [tools/conpty-probe/**, .github/workflows/conpty-probe.yml]
+  workflow_dispatch:
 jobs:
   probe:
     strategy:

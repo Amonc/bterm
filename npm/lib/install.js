@@ -11,15 +11,16 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const VERSION = require('../package.json').version;
+const WINDOWS = process.platform === 'win32';
 const VENDOR = path.join(__dirname, '..', 'vendor');
-const BINARY = path.join(VENDOR, 'bterm');
+const BINARY = path.join(VENDOR, WINDOWS ? 'bterm.exe' : 'bterm');
 const STAMP = path.join(VENDOR, 'version');
 
 function target() {
-  const system = { darwin: 'apple-darwin', linux: 'unknown-linux-gnu' }[process.platform];
+  const system = { darwin: 'apple-darwin', linux: 'unknown-linux-gnu', win32: 'pc-windows-msvc' }[process.platform];
   const cpu = { arm64: 'aarch64', x64: 'x86_64' }[process.arch];
   if (!system || !cpu) {
-    throw new Error(`bTerm has no download for ${process.platform} ${process.arch} (macOS and Linux, arm64 and x64 only)`);
+    throw new Error(`bTerm has no download for ${process.platform} ${process.arch} (macOS, Linux and Windows, arm64 and x64 only)`);
   }
   return `${cpu}-${system}`;
 }
@@ -57,20 +58,22 @@ function installed() {
 async function install() {
   if (installed()) return BINARY;
   const name = `bterm-${VERSION}-${target()}`;
+  const ext = WINDOWS ? 'zip' : 'tar.gz';
   const base = process.env.BTERM_DOWNLOAD_BASE || `https://github.com/Amonc/bterm/releases/download/v${VERSION}`;
-  const [archive, sums] = await Promise.all([fetch(`${base}/${name}.tar.gz`), fetch(`${base}/${name}.tar.gz.sha256`)]);
+  const [archive, sums] = await Promise.all([fetch(`${base}/${name}.${ext}`), fetch(`${base}/${name}.${ext}.sha256`)]);
   const want = sums.toString('utf8').trim().split(/\s+/)[0];
   const got = crypto.createHash('sha256').update(archive).digest('hex');
-  if (want !== got) throw new Error(`checksum mismatch for ${name}.tar.gz (expected ${want}, got ${got})`);
+  if (want !== got) throw new Error(`checksum mismatch for ${name}.${ext} (expected ${want}, got ${got})`);
 
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bterm-'));
   try {
-    const tarball = path.join(tmp, 'bterm.tar.gz');
+    const tarball = path.join(tmp, `bterm.${ext}`);
     fs.writeFileSync(tarball, archive);
-    const r = spawnSync('tar', ['-xzf', tarball, '-C', tmp], { stdio: 'inherit' });
+    // Windows 10 and newer ship a tar that also reads zip files.
+    const r = spawnSync('tar', [WINDOWS ? '-xf' : '-xzf', tarball, '-C', tmp], { stdio: 'inherit' });
     if (r.status !== 0) throw new Error('could not unpack the download (is `tar` installed?)');
     fs.mkdirSync(VENDOR, { recursive: true });
-    fs.copyFileSync(path.join(tmp, name, 'bterm'), BINARY);
+    fs.copyFileSync(path.join(tmp, name, path.basename(BINARY)), BINARY);
     fs.chmodSync(BINARY, 0o755);
     fs.writeFileSync(STAMP, VERSION + '\n');
   } finally {

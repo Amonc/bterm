@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.0 — 2026-11-28
+
+- **Windows, natively.** bTerm runs programs on a Windows pseudo console
+  (ConPTY) and draws on Windows Terminal (1.21 or newer, with
+  `Cascadia Mono, Bangla Terminal Mono` as the font face). Measured on
+  Windows: the console counts every Bangla character, signs included, as one
+  column; bTerm translates its cursor movement and line wrapping.
+  Install with `irm https://raw.githubusercontent.com/Amonc/bterm/main/install.ps1 | iex`
+  or `npm install -g bterm-cli`. Font install, clipboard fixing, copy mode and
+  `bterm autostart` (PowerShell profile) all work on Windows.
+- Tested on Windows Server 2022 and 2025 in CI, end to end inside a real
+  ConPTY, plus Windows Terminal screenshots.
+- Internals: a platform layer (`sys/`) under the event loop; cursor-position
+  reports and column counting now count every character of a cluster the
+  program's way. `BTERM_TRACE=<file>` records what the program sends, for
+  bug reports.
+
 ## 0.1.3 — 2026-11-28
 
 - Fixed: resizing the window with Bangla text at the zsh prompt left copies

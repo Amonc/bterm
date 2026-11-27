@@ -12,7 +12,7 @@ categories = ["command-line-utilities", "text-processing"]
 rust-version.workspace = true
 
 [dependencies]
-bterm-core = { path = "../bterm-core", version = "0.1.3" }
+bterm-core = { path = "../bterm-core", version = "0.2.0" }
 vte = { version = "0.15", default-features = false, features = ["std"] }
 brotli-decompressor = "5"
 
