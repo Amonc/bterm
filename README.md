@@ -19,18 +19,19 @@
     <th width="50%">With bTerm</th>
   </tr>
   <tr>
-    <td><img src="docs/images/without-bterm.png" alt="Bangla in a terminal without bTerm: letters overlap and conjuncts are broken"></td>
-    <td><img src="docs/images/with-bterm.png" alt="The same output with bTerm: every word is shaped correctly and aligned"></td>
+    <td><img src="docs/images/without-bterm.png" alt="Terminal.app without bTerm: ls, cat and git log show Bangla with vowel signs split off, overlapping letters and gaps inside words"></td>
+    <td><img src="docs/images/with-bterm.png" alt="The same commands with bTerm: every word is shaped correctly and evenly spaced"></td>
   </tr>
   <tr>
-    <td>Letters pile up on each other, conjuncts break apart, vowel signs sit on the wrong letter.</td>
+    <td>Vowel signs split off their letters (তোমায় becomes "(তামায়"), letters pile on top of each other (আমার), words break into pieces with gaps (ক্ষেতের, ঘ্রাণে).</td>
     <td>Every cluster is shaped correctly and takes exactly the cells the program expects.</td>
   </tr>
 </table>
 
 <p align="center"><sub>
-  The same script, <a href="examples/বাঁশির-গান.sh"><code>examples/বাঁশির-গান.sh</code></a>, drawn one glyph per cell
-  the way a terminal that cannot shape text draws it (<code>scripts/termshot.py</code>).
+  Real screenshots of macOS Terminal.app (title bar cropped) running the same <code>ls</code>, <code>cat</code> and <code>git log</code>,
+  without and with bTerm. The poem is the opening of <i>আমার সোনার বাংলা</i> by Rabindranath Tagore.
+  Retake them with <a href="scripts/readme-shots.sh"><code>scripts/readme-shots.sh</code></a>.
 </sub></p>
 
 ## Contents
