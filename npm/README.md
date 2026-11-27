@@ -14,6 +14,8 @@ bterm demo    # check that the font is in use
 bterm         # start your shell with Bangla rendering
 ```
 
+To have bTerm in every new terminal without typing it: `bterm autostart on` (undo with `bterm autostart off`).
+
 This package downloads the bTerm program for your machine (macOS or Linux, arm64 or x64) from the matching [GitHub release](https://github.com/Amonc/bterm/releases) and checks its checksum.
 
 Full documentation, screenshots and other ways to install: **https://github.com/Amonc/bterm**

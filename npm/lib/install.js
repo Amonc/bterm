@@ -83,7 +83,7 @@ module.exports = { install, BINARY };
 
 if (require.main === module) {
   install().then(
-    () => console.log('bTerm installed. Next: run `bterm font install`, then restart your terminal app.'),
+    () => console.log('bTerm installed. Next: run `bterm font install`, then restart your terminal app. To have it in every new terminal: `bterm autostart on`.'),
     (err) => {
       // Do not fail `npm install`; the `bterm` command retries the download.
       console.warn(`bTerm: download failed (${err.message}). It will be retried when you first run \`bterm\`.`);

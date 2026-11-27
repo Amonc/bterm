@@ -550,8 +550,9 @@ impl Renderer {
         // Two cells of padding, and never reach the last column: writing there
         // could wrap and scroll the real screen.
         let text: String = message.chars().take(self.cols.saturating_sub(3)).collect();
-        let _ = write!(out, "\x1b[?25l\x1b[{};1H\x1b[0;7m {text} \x1b[m\x1b[K", y + 1);
-        self.cursor_shown = false;
+        // Save and restore the cursor and pen, so the screen can keep being
+        // drawn (and typed into) while the notice is up.
+        let _ = write!(out, "\x1b7\x1b[{};1H\x1b[0;7m {text} \x1b[m\x1b[K\x1b8", y + 1);
         self.invalidate_row(y);
     }
 

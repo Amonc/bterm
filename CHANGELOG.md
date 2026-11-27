@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.2 — 2026-11-28
+
+- `bterm autostart on` starts bTerm in every new terminal (`off` undoes it,
+  `status` reports it). Works for zsh, bash and fish. The install script
+  offers to turn it on.
+- Fixed: with the font not installed, the screen stayed frozen for four
+  seconds behind the "font not installed" notice. Notices no longer pause
+  drawing or hide the cursor.
+
 ## 0.1.1 — 2026-11-28
 
 - One-line installer: `curl -fsSL https://raw.githubusercontent.com/Amonc/bterm/main/install.sh | sh`

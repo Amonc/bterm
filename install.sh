@@ -8,6 +8,7 @@
 #
 #   BTERM_INSTALL_DIR=/some/bin   install the command there
 #   BTERM_VERSION=v0.1.0          install a specific release
+#   BTERM_AUTOSTART=1 (or 0)      start bTerm in every new terminal, without asking
 set -eu
 
 REPO="Amonc/bterm"
@@ -78,7 +79,26 @@ case ":$PATH:" in
      say "  export PATH=\"$dir:\$PATH\"" ;;
 esac
 
+# Start bTerm in every new terminal? Ask, unless BTERM_AUTOSTART says.
+auto="${BTERM_AUTOSTART:-}"
+if [ -z "$auto" ] && [ -r /dev/tty ] && [ -w /dev/tty ]; then
+  printf '\nStart bTerm automatically in every new terminal? [Y/n] ' >/dev/tty
+  read -r answer </dev/tty || answer=n
+  case "$answer" in n* | N*) auto=0 ;; *) auto=1 ;; esac
+fi
+started=0
+case "$auto" in
+  1 | y* | Y* | on | true) "$dir/bterm" autostart on >/dev/null && started=1 ;;
+esac
+
 say ""
-say "Done. Restart your terminal app, then run:"
-say "  bterm demo     check that the font is in use"
-say "  bterm          start your shell with Bangla rendering"
+if [ "$started" = 1 ]; then
+  say "Done. Restart your terminal app: bTerm now starts in every new terminal."
+  say "  bterm demo            check that the font is in use"
+  say "  bterm autostart off   stop starting it automatically"
+else
+  say "Done. Restart your terminal app, then run:"
+  say "  bterm demo            check that the font is in use"
+  say "  bterm                 start your shell with Bangla rendering"
+  say "  bterm autostart on    start it in every new terminal from now on"
+fi

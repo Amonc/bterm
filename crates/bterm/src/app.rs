@@ -391,6 +391,7 @@ pub struct App {
     paste_tail: Vec<u8>,
     exit_code: Option<i32>,
     flash_until: Option<Instant>,
+    flash_text: String,
     last_profile_check: Instant,
     /// When program output was last read.
     last_output: Instant,
@@ -512,6 +513,7 @@ impl App {
 
     fn flash(&mut self, message: &str) {
         self.renderer.flash(message, &mut self.out);
+        self.flash_text = message.to_string();
         self.flash_until = Some(Instant::now() + Duration::from_millis(1800));
     }
 
@@ -558,8 +560,12 @@ impl App {
         if let Some(copy) = self.copy.as_mut() {
             let (rows, cursor) = copy.view();
             self.renderer.render(&mut self.term, Some((&rows, cursor)), &mut self.out);
-        } else if self.flash_until.is_none() {
+        } else {
             self.renderer.render(&mut self.term, None, &mut self.out);
+            if self.flash_until.is_some() {
+                // Keep the notice on top of what was just drawn.
+                self.renderer.flash(&self.flash_text, &mut self.out);
+            }
         }
     }
 
@@ -702,6 +708,7 @@ pub fn run(cfg: Config) -> io::Result<i32> {
         paste_tail: Vec::new(),
         exit_code: None,
         flash_until: None,
+        flash_text: String::new(),
         last_profile_check: Instant::now(),
         last_output: Instant::now(),
         foreground: String::new(),

@@ -211,6 +211,36 @@ def zsh_line_editing_keeps_the_cursor_in_step():
     s.send("exit\r"); s.wait()
 
 @test
+def autostart_block_starts_bterm_in_a_new_shell():
+    home = os.path.join(TMP, "auto-home"); os.makedirs(home, exist_ok=True)
+    env = dict(os.environ); env.update(HOME=home, SHELL="/bin/zsh", PATH=os.path.dirname(BTERM) + ":" + env["PATH"])
+    env.pop("ZDOTDIR", None); env.pop("BTERM_NO_AUTOSTART", None)
+    rc = os.path.join(home, ".zshrc")
+    open(rc, "w").write("PS1='%% '\n")
+    out = subprocess.run([BTERM, "autostart", "on"], env=env, capture_output=True, text=True)
+    assert out.returncode == 0 and "autostart is on" in out.stdout, out
+    # A new interactive shell ends up inside bTerm ...
+    s = Session(["/bin/zsh", "-d", "-i"], rows=8, cols=60, env=env)
+    s.pump(1.0)
+    s.send("echo in=${BTERM:-none}\r", quiet=0.8)
+    shown = s.lines()
+    assert any(l.startswith("in=0.") for l in shown), shown
+    # ... and leaving it closes the window's shell too.
+    s.send("exit\r")
+    assert s.wait() == 0, s.lines()
+    # If bTerm cannot start, the shell carries on as a normal shell.
+    fake = os.path.join(TMP, "auto-fake"); os.makedirs(fake, exist_ok=True)
+    open(os.path.join(fake, "bterm"), "w").write("#!/bin/sh\nexit 97\n"); os.chmod(os.path.join(fake, "bterm"), 0o755)
+    env2 = dict(env); env2["PATH"] = fake + ":" + os.environ["PATH"]
+    s = Session(["/bin/zsh", "-d", "-i"], rows=8, cols=60, env=env2)
+    s.pump(0.8)
+    s.send("echo in=${BTERM:-none}\r", quiet=0.5)
+    assert "in=none" in s.lines(), s.lines()
+    s.send("exit\r"); s.wait()
+    out = subprocess.run([BTERM, "autostart", "off"], env=env, capture_output=True, text=True)
+    assert "autostart is off" in out.stdout and open(rc).read() == "PS1='%% '\n", (out, open(rc).read())
+
+@test
 def copy_mode_puts_unicode_on_the_clipboard():
     path = os.path.join(TMP, "copy.txt")
     open(path, "w").write("আমার সোনার বাংলা\nsecond line\n")

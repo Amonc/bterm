@@ -1,6 +1,6 @@
 {
   "name": "bterm-cli",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "bTerm: readable Bangla text in any terminal",
   "keywords": ["bangla", "bengali", "terminal", "tmux", "font", "cli"],
   "homepage": "https://github.com/Amonc/bterm",

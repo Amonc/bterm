@@ -131,6 +131,19 @@ bterm demo
 If the "With bTerm" lines show boxes instead of Bangla, see
 [Troubleshooting](#troubleshooting).
 
+### Start it automatically
+
+By default you type `bterm` to start a session. To have it in every new
+terminal instead:
+
+```sh
+bterm autostart on       # undo with: bterm autostart off
+```
+
+This adds a small marked block to your shell's start-up file (zsh, bash or
+fish). If bTerm cannot start, you get your normal shell. The install script
+asks whether to turn this on.
+
 ## Quick start
 
 ```sh
@@ -158,6 +171,7 @@ Type `exit` to leave.
 | `bterm -- <program> [args]` | Run one program, for example `bterm -- vim notes.md` |
 | `bterm demo` | Print a sample to check the font is in use |
 | `bterm doctor` | Report what bTerm detected and how to fix common problems |
+| `bterm autostart on` | Start bTerm in every new terminal (`off`, `status` also exist) |
 | `bterm font install` | Install the font for your user (`uninstall`, `status`, `export DIR` also exist) |
 | `bterm encode [text]` | Turn Unicode Bangla into terminal glyphs (reads stdin without arguments) |
 | `bterm decode [text]` | Turn copied glyphs back into Unicode Bangla |

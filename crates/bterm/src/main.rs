@@ -1,6 +1,7 @@
 //! bTerm — Bangla text that works in any terminal.
 
 mod app;
+mod autostart;
 mod cell;
 mod clipwatch;
 mod copy;
@@ -30,6 +31,7 @@ USAGE
     bterm encode [OPTIONS] [TEXT...]      turn Unicode Bangla into terminal glyphs (stdin if no TEXT)
     bterm decode [TEXT...]                turn copied glyphs back into Unicode Bangla
     bterm font <install|uninstall|status|export DIR>
+    bterm autostart <on|off|status>       start bTerm in every new terminal
     bterm demo                            print a sample to check that the font is picked up
     bterm doctor                          report what bTerm detected about this terminal
 
@@ -60,6 +62,7 @@ KEYS (inside bTerm, after the prefix key Ctrl-])
 
 FIRST USE
     bterm font install   then restart the terminal and run:   bterm demo
+    bterm autostart on   to have bTerm in every new terminal
 ";
 
 fn main() -> ExitCode {
@@ -68,7 +71,10 @@ fn main() -> ExitCode {
         Ok(code) => code,
         Err(msg) => {
             eprintln!("bTerm: {msg}");
-            ExitCode::from(2)
+            // Started by the autostart block: tell the shell to carry on as a
+            // normal shell instead of closing the window.
+            let autostarted = std::env::var_os(autostart::MARKER).is_some() && std::env::var_os("BTERM").is_none();
+            ExitCode::from(if autostarted { autostart::FAILED } else { 2 })
         }
     }
 }
@@ -157,6 +163,7 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
             Ok(ExitCode::SUCCESS)
         }
         "font" => cmd_font(&rest[1..]),
+        "autostart" => cmd_autostart(&rest[1..]),
         "demo" => {
             let (policy, _) = sub_options(&opts, &rest[1..])?;
             finish_io(demo::print(&ActiveWidths::new(policy)))
@@ -309,6 +316,31 @@ fn finish_io(result: io::Result<()>) -> Result<ExitCode, String> {
         Ok(()) => Ok(ExitCode::SUCCESS),
         Err(e) if e.kind() == io::ErrorKind::BrokenPipe => Ok(ExitCode::SUCCESS),
         Err(e) => Err(e.to_string()),
+    }
+}
+
+fn cmd_autostart(args: &[String]) -> Result<ExitCode, String> {
+    let action = args.first().map(String::as_str).unwrap_or("status");
+    let t = autostart::target()?;
+    let file = t.file.display();
+    match action {
+        "on" | "enable" => {
+            let changed = autostart::enable(&t).map_err(|e| format!("could not change {file}: {e}"))?;
+            println!("{} {file}", if changed { "autostart is on: added a block to" } else { "autostart was already on in" });
+            println!("bTerm starts in every new terminal window. Turn it off with:  bterm autostart off");
+            println!("For one window without it, start that shell with BTERM_NO_AUTOSTART=1.");
+            Ok(ExitCode::SUCCESS)
+        }
+        "off" | "disable" => {
+            let changed = autostart::disable(&t).map_err(|e| format!("could not change {file}: {e}"))?;
+            println!("{} {file}", if changed { "autostart is off: removed the block from" } else { "autostart was not on in" });
+            Ok(ExitCode::SUCCESS)
+        }
+        "status" => {
+            println!("autostart is {} ({file})", if autostart::is_on(&t.file) { "on" } else { "off" });
+            Ok(ExitCode::SUCCESS)
+        }
+        other => Err(format!("unknown autostart action {other:?} (on, off, status)")),
     }
 }
 
