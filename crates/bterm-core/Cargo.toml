@@ -4,6 +4,11 @@ description = "Bangla for any terminal: cluster segmentation, cell widths and pr
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords = ["bangla", "bengali", "terminal", "unicode", "font"]
+categories = ["command-line-utilities", "text-processing"]
 rust-version.workspace = true
 include = ["src/**", "data/bterm.map", "Cargo.toml", "README.md"]
 

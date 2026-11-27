@@ -4,6 +4,11 @@ description = "Bangla text that works in any terminal"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords = ["bangla", "bengali", "terminal", "unicode", "font"]
+categories = ["command-line-utilities", "text-processing"]
 rust-version.workspace = true
 
 [dependencies]

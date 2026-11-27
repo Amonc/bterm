@@ -761,7 +761,7 @@ pub fn run(cfg: Config) -> io::Result<i32> {
             // SAFETY: our own child's process group.
             unsafe { libc::kill(-app.child.pid, libc::SIGHUP) };
             return Err(io::Error::other(format!(
-                "internal error, the session was closed.\n  {what}\n  Please report this to the bTerm maintainers, with the message above"
+                "internal error, the session was closed.\n  {what}\n  Please report this at https://github.com/Amonc/bterm/issues"
             )));
         }
     };

@@ -1,146 +1,307 @@
-# bTerm — Bangla in any terminal
+<h1 align="center">bTerm</h1>
 
-Most terminals cannot shape Bangla: conjuncts fall apart, vowel signs land on
-the wrong side of their letter, and columns drift. **bTerm** fixes that
-without changing your terminal or your programs. Run your shell inside it and
-everything — `ls`, `cat`, `git log`, `vim`, `less`, scripts, any CLI — shows
-correct Bangla.
+<p align="center">
+  <b>Bangla that works in any terminal.</b><br>
+  Correct conjuncts, vowel signs in the right place, columns that stay aligned.<br>
+  No changes to your terminal or your programs.
+</p>
 
-![bTerm demo](docs/images/demo.png)
+<p align="center">
+  <a href="https://github.com/Amonc/bterm/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/Amonc/bterm?color=2ea44f"></a>
+  <a href="https://github.com/Amonc/bterm/actions/workflows/ci.yml"><img alt="tests" src="https://github.com/Amonc/bterm/actions/workflows/ci.yml/badge.svg"></a>
+  <img alt="platforms" src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux-blue">
+  <img alt="licence" src="https://img.shields.io/badge/licence-MIT%20%2F%20Apache--2.0-lightgrey">
+</p>
 
-It works like [bicon](https://github.com/behdad/bicon) does for Arabic: bTerm
-sits between your programs and the terminal (like tmux), shapes the text itself,
-and hands the terminal simple, pre-drawn glyphs from its own font, **Bangla
-Terminal Mono**, one glyph per cell. The terminal only has to draw fixed-width
-pictures, which every terminal can do.
+<table>
+  <tr>
+    <th width="50%">Without bTerm</th>
+    <th width="50%">With bTerm</th>
+  </tr>
+  <tr>
+    <td><img src="docs/images/without-bterm.png" alt="Bangla in a terminal without bTerm: letters overlap and conjuncts are broken"></td>
+    <td><img src="docs/images/with-bterm.png" alt="The same output with bTerm: every word is shaped correctly and aligned"></td>
+  </tr>
+  <tr>
+    <td>Letters pile up on each other, conjuncts break apart, vowel signs sit on the wrong letter.</td>
+    <td>Every cluster is shaped correctly and takes exactly the cells the program expects.</td>
+  </tr>
+</table>
+
+<p align="center"><sub>
+  The same script, <a href="examples/বাঁশির-গান.sh"><code>examples/বাঁশির-গান.sh</code></a>, drawn one glyph per cell
+  the way a terminal that cannot shape text draws it (<code>scripts/termshot.py</code>).
+</sub></p>
+
+## Contents
+
+- [Why](#why)
+- [Install](#install)
+- [Quick start](#quick-start)
+- [Using bTerm](#using-bterm)
+- [How it works](#how-it-works)
+- [Terminal support](#terminal-support)
+- [Troubleshooting](#troubleshooting)
+- [Limits](#limits)
+- [For developers](#for-developers)
+- [Licence](#licence)
+
+## Why
+
+Terminals draw one glyph per cell. Bangla does not work that way: `ক্ষ` is one
+shape built from three characters, the `ি` of `কি` is drawn *before* its
+letter, and programs disagree about how many cells a word takes. Most terminals
+get some or all of this wrong, so Bangla file names, commit messages and CLI
+output come out broken.
+
+bTerm fixes it from the outside. You run your shell inside bTerm, the same way
+you would use tmux, and everything in it shows correct Bangla: `ls`, `cat`,
+`git log`, `vim`, `less`, your own scripts.
+
+| | Without bTerm | With bTerm |
+|---|---|---|
+| Conjuncts (`ক্ষ`, `ন্ত্র`, `স্ত্রী`) | split into separate letters | drawn as one shape |
+| Vowel signs (`ি`, `ে`, `ো`) | wrong side, or on top of the next letter | in the right place |
+| Tables and columns | drift out of line | stay aligned |
+| Cursor while editing Bangla | lands in the wrong place | follows the text |
+| Copy and paste | depends on the terminal | real Unicode Bangla |
+| Your terminal and programs | — | unchanged |
 
 ## Install
 
-Build from source (Rust 1.80 or newer):
+### Download (macOS and Linux)
+
+Get the archive for your machine from the
+[latest release](https://github.com/Amonc/bterm/releases/latest), then:
 
 ```sh
-cargo install --path crates/bterm      # or: cargo build --release
-bterm font install                     # puts Bangla Terminal Mono in your user font folder
+tar xzf bterm-*.tar.gz
+cd bterm-*/
+sudo install bterm /usr/local/bin/     # or copy it anywhere on your PATH
+bterm font install                     # installs the Bangla Terminal Mono font for your user
 ```
 
-Then **restart your terminal app** so it sees the new font, and check:
+On macOS, a downloaded binary is blocked until you clear the quarantine flag:
+
+```sh
+xattr -d com.apple.quarantine /usr/local/bin/bterm
+```
+
+### From source
+
+Needs Rust 1.80 or newer.
+
+```sh
+git clone https://github.com/Amonc/bterm
+cd bterm
+cargo install --path crates/bterm
+bterm font install
+```
+
+### After installing
+
+**Restart your terminal app** so it sees the new font, then run:
 
 ```sh
 bterm demo
-bterm doctor     # what bterm detected, and how to fix the usual problems
 ```
 
-Most terminals use installed fonts as a fallback automatically (Terminal.app,
-GNOME Terminal, Konsole, kitty). For iTerm2, WezTerm, Ghostty and VS Code,
-`bterm doctor` prints the one setting to change.
+If the "With bTerm" lines show boxes instead of Bangla, see
+[Troubleshooting](#troubleshooting).
 
-## Use
+## Quick start
 
 ```sh
-bterm                  # your shell, with Bangla rendering
-bterm -- vim notes.md  # one program
+bterm                    # start your shell inside bTerm
 ```
 
-Inside bTerm, press **Ctrl-]** and then:
-
-| key | does |
-|-----|------|
-| `[` | copy mode: move with arrows or `hjkl`, `v` select, `V` lines, `y` copy, `q` quit |
-| `m` | switch between bTerm's glyphs and plain Unicode |
-| `w` | cycle the width model |
-| `r` | redraw the screen |
-| `?` | show the keys |
-| `Ctrl-]` | send a literal Ctrl-] |
-
-**Copy and paste.** Copying with the mouse gives real Bangla text: while bTerm
-runs it watches the clipboard and replaces its glyphs with the Unicode text
-they stand for. Over SSH, use copy mode (it copies through the terminal with
-OSC 52), or fix a copied text afterwards with `pbpaste | bterm decode`.
-
-Other commands:
+Now use the terminal as you always do:
 
 ```sh
-bterm encode "বাংলা"        # Unicode -> terminal glyphs (also reads stdin)
-bterm decode                # terminal glyphs -> Unicode (reads stdin)
-bterm fix-clipboard         # convert glyphs already on the clipboard
-bterm font status|install|uninstall|export DIR
+echo "আমার সোনার বাংলা"
+ls                       # Bangla file names
+git log                  # Bangla commit messages
+vim কবিতা.txt
 ```
+
+Type `exit` to leave.
+
+## Using bTerm
+
+### Commands
+
+| Command | What it does |
+|---|---|
+| `bterm` | Run your shell with Bangla rendering |
+| `bterm -- <program> [args]` | Run one program, for example `bterm -- vim notes.md` |
+| `bterm demo` | Print a sample to check the font is in use |
+| `bterm doctor` | Report what bTerm detected and how to fix common problems |
+| `bterm font install` | Install the font for your user (`uninstall`, `status`, `export DIR` also exist) |
+| `bterm encode [text]` | Turn Unicode Bangla into terminal glyphs (reads stdin without arguments) |
+| `bterm decode [text]` | Turn copied glyphs back into Unicode Bangla |
+| `bterm fix-clipboard` | Convert glyphs that are on the clipboard right now |
+
+### Keys inside bTerm
+
+Press **Ctrl-]**, then:
+
+| Key | Action |
+|---|---|
+| `[` | Copy mode (see below) |
+| `m` | Switch between bTerm's glyphs and plain Unicode, to compare |
+| `w` | Cycle the width model |
+| `r` | Redraw the screen |
+| `?` | Show this list |
+| `Ctrl-]` | Send a real Ctrl-] to the program |
+
+The prefix key can be changed: `bterm --prefix ctrl-b`.
+
+### Copy and paste
+
+- **Mouse copy just works.** While bTerm runs it watches the clipboard and
+  replaces its own glyphs with the Unicode text they stand for, so what you
+  paste elsewhere is real Bangla.
+- **Copy mode** (`Ctrl-]` then `[`) selects from bTerm's own screen and history:
+  move with the arrow keys or `hjkl`, `v` to select, `V` for whole lines, `y` to
+  copy, `q` to quit. It also works over SSH.
+- **After the fact:** `pbpaste | bterm decode` (or `bterm fix-clipboard`)
+  converts something you copied while bTerm was not running.
+
+### Options
+
+| Option | Meaning |
+|---|---|
+| `-w, --width MODEL` | How programs count Bangla cells: `system`, `wide`, `narrow`, `grapheme` |
+| `-m, --mode MODE` | `font` (bTerm's glyphs), `passthrough` (plain Unicode, columns kept aligned), `auto` |
+| `--profile NAME=MODEL` | Width model for one program, for example `--profile nvim=grapheme` |
+| `--no-profiles` | Use one width model for every program |
+| `--history N` | Lines kept for copy mode (default 10000) |
+| `--exact-cursor` | Do not move the cursor to the start of a cluster |
+
+You should not normally need any of these.
 
 ## How it works
 
-![a song with ASCII art, drawn by bTerm](docs/images/song.png)
+It is the idea behind [bicon](https://github.com/behdad/bicon), which does the
+same for Arabic, applied to Bangla.
+
+```text
+ your programs (zsh, vim, git ...)   write ordinary Unicode Bangla
+            │
+      ┌─────▼──────┐   1. split the text into Bangla clusters
+      │   bTerm    │   2. count cells the way the program in front counts them
+      │            │   3. replace each cluster with pre-drawn glyphs,
+      └─────┬──────┘      one glyph per cell
+            │
+ your terminal + Bangla Terminal Mono   only draws simple fixed-width glyphs
+```
 
 1. **Clusters.** Text is split into Bangla orthographic clusters (Unicode 15.1
-   rules plus the `অ্যা` extension HarfBuzz uses).
-2. **Cells.** Every program decides on its own how many cells a cluster takes,
-   and they disagree: glibc, vim, less and git give vowel signs like া ি ে their
-   own cell; macOS's C library and zsh do not. bTerm follows the program in
-   front, so columns never drift:
-   * on Linux it asks the C library, like the programs do;
-   * on macOS it draws every vowel sign in its own cell (the readable layout)
-     and translates the cursor movements of shells, which count the other way.
-3. **Glyphs.** Each cluster maps to private-use code points in Bangla Terminal
-   Mono that draw it across exactly that many cells.
+   rules, plus the `অ্যা` form HarfBuzz also accepts).
+2. **Cells.** Programs decide for themselves how many cells a cluster takes, and
+   they disagree. glibc, vim, less and git give vowel signs such as `া ি ে`
+   their own cell; macOS's C library and zsh do not. bTerm follows the program
+   in front, so columns never drift. On macOS it also translates the cursor
+   movements of shells, which count the narrow way.
+3. **Glyphs.** Each cluster maps to private-use code points in the font, drawn
+   across exactly that many cells. Unicode has no ready-made presentation forms
+   for Bangla, so bTerm ships its own.
 
-### The font
+### The font: Bangla Terminal Mono
 
-Bangla Terminal Mono is a pixel font generated from the centre lines of Noto
-Sans Bengali, redrawn with one fixed pen. Every letter has the same stroke
-weight, the same headline and the same height, and a letter keeps the same
-width wherever it appears. Spare room in a cell is shared evenly, so lines have
-a steady rhythm. It covers about 6,300 clusters (99.99 % of real-world Bangla
-text) in Regular and Bold.
+A pixel font made for the terminal grid. The letter shapes are traced from the
+centre lines of Noto Sans Bengali and redrawn with one fixed pen, so every
+letter has the same stroke weight, headline and height, and keeps the same width
+wherever it appears.
 
-The font contains no ordinary Bangla characters and is only useful with bTerm.
+- About 6,300 clusters, covering 99.99 % of Bangla text in a 30-million-cluster
+  corpus of Wikipedia, news and subtitles
+- Regular and Bold
+- No ordinary Bangla characters inside: it is only useful together with bTerm
+
+## Terminal support
+
+bTerm needs a terminal that can use an installed font as a fallback.
+
+| Terminal | Fallback font |
+|---|---|
+| Terminal.app (macOS) | automatic |
+| GNOME Terminal, Konsole | automatic after `bterm font install` |
+| kitty | usually automatic; otherwise `symbol_map U+100000-U+10FFFD Bangla Terminal Mono` |
+| iTerm2 | Settings › Profiles › Text › "Use a different font for non-ASCII text" |
+| WezTerm | `font = wezterm.font_with_fallback { 'Your Font', 'Bangla Terminal Mono' }` |
+| Ghostty | add a second `font-family = Bangla Terminal Mono` line |
+| VS Code terminal | `"terminal.integrated.fontFamily": "Your Font, 'Bangla Terminal Mono'"` |
+
+Tested end to end on macOS (Terminal.app) and in Debian Linux. The other
+settings above come from each terminal's documentation; `bterm doctor` prints
+the one for the terminal you are in. Reports for more terminals are welcome.
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| Boxes or `?` instead of Bangla | Run `bterm font install`, then fully quit and reopen the terminal app. If it persists, set the fallback font from the table above. |
+| Letters look like an older version of the font | The terminal cached the old font: quit and reopen it. |
+| `bterm doctor` says glyphs are 2 cells wide | Set the terminal's "ambiguous width" option to narrow (single). |
+| A program's columns are off | Give it a width model: `bterm --profile program=wide` (or `narrow`, `grapheme`). |
+| Pasted text is glyph codes, not Bangla | bTerm was not running when you copied: run `bterm fix-clipboard`. |
+
+`bterm doctor` checks the font, locale, width model and terminal in one go.
 
 ## Limits
 
-* The terminal gives each vowel sign its own cell, so words with vowel signs
+- The terminal gives each vowel sign its own cell, so words with vowel signs
   look a little airier than in print.
-* The longest stacked conjuncts (ন্ত্র, স্ত্রী) keep a little space around them.
-* `ls -C` on macOS pads its columns by the narrow count, so multi-column
-  listings of Bangla file names can be slightly uneven.
-* Very short-lived programs started from a shell (under ~20 ms) may be laid out
-  with the shell's width model instead of their own.
-* Windows is not supported.
+- The longest stacked conjuncts (`ন্ত্র`, `স্ত্রী`) keep a little space around them.
+- `ls -C` on macOS pads columns by the narrow count, so multi-column listings of
+  Bangla file names can be slightly uneven.
+- A program that runs for less than about 20 ms from a shell may be laid out
+  with the shell's width model instead of its own.
+- Windows is not supported.
 
-## Library
+## For developers
 
-`crates/bterm-core` is a dependency-light Rust library with the segmentation,
-width models, encoder and decoder. TUI programs can use it directly to print
+### Use the library
+
+[`bterm-core`](crates/bterm-core) has the segmentation, width models, encoder
+and decoder, with no native dependencies. A TUI program can use it to print
 Bangla that lines up in any terminal with the font installed:
 
 ```rust
 use bterm_core::{encode, decode, WidthModel};
+
 let shown = encode("বাংলা", &WidthModel::Wide);
+assert_eq!(shown.chars().count(), 5);      // five cells in, five glyphs out
 assert_eq!(decode(&shown), "বাংলা");
 ```
 
-## Development
+### Repository layout
 
 ```text
-crates/bterm-core   clusters, widths, cluster map, encode/decode   (Rust)
-crates/bterm        the wrapper: pty, terminal emulator, renderer   (Rust)
-pixelfont/          the pixel font generator                       (Python)
-fontgen/            shared Bangla data, corpus counts, code points  (Python)
-tests/e2e/          end-to-end checks against real programs        (Python)
+crates/bterm-core   clusters, widths, cluster map, encode/decode     Rust
+crates/bterm        the wrapper: pty, terminal emulator, renderer    Rust
+pixelfont/          the pixel font generator                         Python
+fontgen/            Bangla data, corpus counts, code point table     Python
+tests/e2e/          end-to-end checks against real programs          Python
+scripts/            release build, README screenshots
 ```
+
+### Build and test
 
 ```sh
-cargo test --workspace                                        # unit tests
-cd tests/e2e && uv run --with pyte python run.py              # end-to-end
-cd fontgen && uv run python -I ../pixelfont/build.py          # rebuild the fonts (~3 min)
+cargo test --workspace                                # unit tests
+cd tests/e2e && uv run --with pyte python run.py      # bash, zsh, vim, less, git ...
+scripts/release.sh                                    # test, build and package
+scripts/release.sh --fonts --linux                    # also rebuild fonts and Linux packages
 ```
 
-After rebuilding the fonts, regenerate the cross-check vectors
-(`uv run python -I -m bterm_fontgen.vectors data/cluster_freq.tsv
-../crates/bterm-core/tests/vectors.tsv`), compress the fonts into
-`crates/bterm/assets/` with Brotli, and rebuild bterm. `scripts/release.sh`
-does all of it.
+The end-to-end suite drives bTerm inside a scripted terminal and compares it
+with running the same programs directly. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licence
 
-* Code: MIT or Apache-2.0, at your option ([LICENSE-MIT](LICENSE-MIT),
+- **Code:** MIT or Apache-2.0, at your option ([LICENSE-MIT](LICENSE-MIT),
   [LICENSE-APACHE](LICENSE-APACHE)).
-* Font: SIL Open Font License 1.1 ([fonts/OFL.txt](fonts/OFL.txt)). The glyphs
-  are traced from Noto Sans Bengali by the Noto Project Authors.
+- **Font:** SIL Open Font License 1.1 ([fonts/OFL.txt](fonts/OFL.txt)). The
+  glyphs are traced from Noto Sans Bengali by the Noto Project Authors.

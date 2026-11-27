@@ -1,0 +1,21 @@
+# Changelog
+
+## 0.1.0 — 2026-11-28
+
+First release.
+
+- **bterm**: a terminal wrapper that shows correct Bangla in any terminal:
+  conjuncts, vowel signs, aligned columns, in `ls`, `git`, `vim`, `less` and
+  everything else, with no changes to the terminal or the programs.
+- **Bangla Terminal Mono**: a pixel font of about 6,300 pre-shaped clusters in
+  Regular and Bold, with one stroke weight, fixed letter widths and even
+  spacing.
+- Native scrollback, resize with re-wrapping, colours and styles preserved.
+- Copy and paste as real Unicode: clipboard fixing for mouse copy, a copy mode
+  (`Ctrl-]` `[`), `bterm decode` and `bterm fix-clipboard`.
+- Per-program width models (vim, less, git, man) and cursor translation for
+  shells on macOS.
+- `bterm demo`, `bterm doctor`, `bterm font install`.
+- **bterm-core**: the segmentation, width models, encoder and decoder as a
+  dependency-light Rust library.
+- Tested on macOS and Linux.
