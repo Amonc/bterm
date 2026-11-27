@@ -85,6 +85,15 @@ curl -fsSL https://raw.githubusercontent.com/Amonc/bterm/main/install.sh | sh
 It downloads the latest release for your machine, verifies its checksum, and
 installs the `bterm` command and the font.
 
+### npm (macOS and Linux)
+
+```sh
+npm install -g bterm-cli
+bterm font install
+```
+
+The package is named `bterm-cli`; the command is `bterm`.
+
 ### Manual download
 
 Get the archive for your machine from the

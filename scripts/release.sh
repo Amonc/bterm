@@ -20,6 +20,8 @@ for a in "$@"; do
 done
 VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 mkdir -p dist
+# the npm package downloads the release with the same version
+sed -i.bak 's/"version": "[^"]*"/"version": "'"$VERSION"'"/' npm/package.json && rm -f npm/package.json.bak
 
 step() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 

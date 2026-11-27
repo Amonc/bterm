@@ -17,3 +17,7 @@ docs/preview/*.html
 /bterm Universal Bangla Text in Any Terminal.pdf
 .DS_Store
 docs/**/*.html
+
+# npm package: the downloaded program
+/npm/vendor/
+*.tgz

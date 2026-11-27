@@ -5,6 +5,7 @@
 - One-line installer: `curl -fsSL https://raw.githubusercontent.com/Amonc/bterm/main/install.sh | sh`
 - Homebrew: `brew install amonc/tap/bterm`
 - Download for Intel Macs
+- npm: `npm install -g bterm-cli`
 
 ## 0.1.0 — 2026-11-28
 
