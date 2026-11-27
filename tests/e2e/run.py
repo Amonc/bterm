@@ -196,7 +196,7 @@ def less_wraps_where_less_thinks_the_margin_is():
 def zsh_line_editing_keeps_the_cursor_in_step():
     env = dict(os.environ); env["PS1"] = "%% "; env["ZDOTDIR"] = TMP
     open(os.path.join(TMP, ".zshrc"), "w").write("setopt combiningchars\nPS1='%% '\n")
-    s = bterm("--", "/bin/zsh", "-i", rows=8, cols=50, env=env)
+    s = bterm("--", "/bin/zsh", "-d", "-i", rows=8, cols=50, env=env)  # -d: skip system-wide start-up files
     s.pump(0.8)
     assert s.lines()[0] == "%", s.lines()[:2]
     s.send("echo বাংলা", quiet=0.4)
