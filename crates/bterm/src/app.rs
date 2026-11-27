@@ -349,6 +349,8 @@ pub struct App {
     /// Copy mode, while the user is selecting text.
     copy: Option<CopyMode>,
     late: LateReplies,
+    /// `BTERM_TRACE=<file>`: everything the program writes, for diagnosis.
+    trace: Option<std::fs::File>,
 }
 
 impl App {
@@ -633,6 +635,7 @@ pub fn run(cfg: Config) -> io::Result<i32> {
         foreground: String::new(),
         copy: None,
         late: probed.missing.clone(),
+        trace: std::env::var_os("BTERM_TRACE").and_then(|p| std::fs::File::create(p).ok()),
     };
 
     // Until bTerm can see which program is in front, assume the one it started.
@@ -808,6 +811,10 @@ fn event_loop(app: &mut App) -> io::Result<()> {
             // reads a command; a command printing output has it on.
             let editing = app.child.line_editing().unwrap_or(true);
             app.term.set_editing(editing);
+            if let Some(f) = app.trace.as_mut() {
+                use std::io::Write;
+                let _ = f.write_all(&data);
+            }
             app.parser.advance(&mut app.term, &data);
             app.last_output = Instant::now();
             frame_bytes += data.len();

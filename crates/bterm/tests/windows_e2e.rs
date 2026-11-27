@@ -21,8 +21,10 @@ struct Session {
     input: HANDLE,
     process: HANDLE,
     parser: Arc<Mutex<vt100::Parser>>,
+    #[allow(dead_code)]
     raw: Arc<Mutex<Vec<u8>>>,
     _done: Receiver<()>,
+    trace: std::path::PathBuf,
 }
 
 #[derive(Clone, Copy)]
@@ -30,7 +32,10 @@ struct H(HANDLE);
 unsafe impl Send for H {}
 
 impl Session {
-    fn start(args: &[&str], rows: u16, cols: u16) -> Session {
+    fn start(name: &str, args: &[&str], rows: u16, cols: u16) -> Session {
+        // What the program sends bTerm is recorded, and shown if a test fails.
+        let trace = std::env::temp_dir().join(format!("bterm-trace-{name}.bin"));
+        std::env::set_var("BTERM_TRACE", &trace);
         let exe = env!("CARGO_BIN_EXE_bterm");
         let mut cmd = format!("\"{exe}\"");
         for a in args {
@@ -85,7 +90,7 @@ impl Session {
             let mut wide: Vec<u16> = cmd.encode_utf16().chain(Some(0)).collect();
             assert!(CreateProcessW(null(), wide.as_mut_ptr(), null(), null(), 0, EXTENDED_STARTUPINFO_PRESENT, null(), null(), &si.StartupInfo, &mut pi) != 0, "cannot start {cmd}");
             CloseHandle(pi.hThread);
-            Session { hpc, input: in_w, process: pi.hProcess, parser, raw, _done: done }
+            Session { hpc, input: in_w, process: pi.hProcess, parser, raw, _done: done, trace }
         }
     }
 
@@ -117,9 +122,26 @@ impl Session {
             }
             std::thread::sleep(Duration::from_millis(100));
         }
-        let raw = String::from_utf8_lossy(&self.raw.lock().unwrap()).escape_debug().to_string();
-        let tail: String = raw.chars().rev().take(3000).collect::<Vec<_>>().into_iter().rev().collect();
-        panic!("timed out waiting for {what}\nscreen:\n{}\nraw tail:\n{tail}", self.lines().iter().enumerate().map(|(i, l)| format!("{i:2}|{l}")).collect::<Vec<_>>().join("\n"));
+        let escape = |b: &[u8]| {
+            let mut out = String::new();
+            for c in String::from_utf8_lossy(b).chars() {
+                match c {
+                    '\x1b' => out.push_str("\\e"),
+                    '\r' => out.push_str("\\r"),
+                    '\n' => out.push_str("\\n\n"),
+                    c if (c as u32) < 0x20 => out.push_str(&format!("\\x{:02x}", c as u32)),
+                    c if ('\u{0980}'..='\u{09FF}').contains(&c) => out.push_str(&format!("{c}<{:04X}>", c as u32)),
+                    c => out.push(c),
+                }
+            }
+            out
+        };
+        let program = std::fs::read(&self.trace).unwrap_or_default();
+        panic!(
+            "timed out waiting for {what}\nscreen:\n{}\n\nwhat the program sent bTerm:\n{}\n",
+            self.lines().iter().enumerate().map(|(i, l)| format!("{i:2}|{l}")).collect::<Vec<_>>().join("\n"),
+            escape(&program)
+        );
     }
 
     fn resize(&self, rows: u16, cols: u16) {
@@ -158,7 +180,7 @@ fn has(lines: &[String], needle: &str) -> bool {
 
 #[test]
 fn cmd_echo_shows_bangla() {
-    let s = Session::start(&["-m", "font", "--", "cmd.exe", "/d"], 20, 80);
+    let s = Session::start("cmd-echo", &["-m", "font", "--", "cmd.exe", "/d"], 20, 80);
     s.wait_for("the cmd prompt", |l| l.iter().any(|x| x.ends_with('>')), SECS);
     s.send("echo জ্যোৎস্না আমার ক্ষেত\r");
     s.wait_for("the echoed line", |l| l.iter().any(|x| x == "জ্যোৎস্না আমার ক্ষেত"), SECS);
@@ -170,7 +192,7 @@ fn cmd_echo_shows_bangla() {
 
 #[test]
 fn pwsh_line_editing_with_bangla() {
-    let s = Session::start(&["-m", "font", "--", "pwsh.exe", "-NoLogo", "-NoProfile"], 20, 80);
+    let s = Session::start("pwsh", &["-m", "font", "--", "pwsh.exe", "-NoLogo", "-NoProfile"], 20, 80);
     s.wait_for("the PowerShell prompt", |l| l.iter().any(|x| x.starts_with("PS ") && x.ends_with('>')), SECS);
     s.type_slowly(&["echo ", "জ্যো", "ৎস্না", " আমার"]);
     s.wait_for("the typed text", |l| has(l, "echo জ্যোৎস্না আমার"), SECS);
@@ -186,7 +208,7 @@ fn pwsh_line_editing_with_bangla() {
 
 #[test]
 fn long_bangla_lines_wrap_without_damage() {
-    let s = Session::start(&["-m", "font", "--", "cmd.exe", "/d"], 20, 40);
+    let s = Session::start("wrap", &["-m", "font", "--", "cmd.exe", "/d"], 20, 40);
     s.wait_for("the cmd prompt", |l| l.iter().any(|x| x.ends_with('>')), SECS);
     let text = "আষাঢ় মেঘে আকাশ কালো বৃষ্টি পড়ে টুপটাপ ক্ষেতের আলে দাঁড়িয়ে দেখি কৃষ্ণচূড়ার ছাপ";
     s.send("cls\r");
