@@ -19,18 +19,19 @@
     <th width="50%">With bTerm</th>
   </tr>
   <tr>
-    <td><img src="docs/images/without-bterm.png" alt="Terminal.app without bTerm: ls, cat and git log show Bangla with vowel signs split off, overlapping letters and gaps inside words"></td>
-    <td><img src="docs/images/with-bterm.png" alt="The same commands with bTerm: every word is shaped correctly and evenly spaced"></td>
+    <td><img src="docs/images/without-bterm.png" alt="A colourful Bangla poem in Terminal.app without bTerm: vowel signs split off, letters overlap, words break apart with gaps"></td>
+    <td><img src="docs/images/with-bterm.png" alt="The same poem with bTerm: every word is shaped correctly and evenly spaced"></td>
   </tr>
   <tr>
-    <td>Vowel signs split off their letters (তোমায় becomes "(তামায়"), letters pile on top of each other (আমার), words break into pieces with gaps (ক্ষেতের, ঘ্রাণে).</td>
+    <td>Vowel signs split off their letters (জ্যোৎস্না becomes "(জাৎস্না"), letters vanish under আ (আষাঢ়, আমার), words break apart with gaps (ক্ষেতের, বৃষ্টি, প্রেমের).</td>
     <td>Every cluster is shaped correctly and takes exactly the cells the program expects.</td>
   </tr>
 </table>
 
 <p align="center"><sub>
-  Real screenshots of macOS Terminal.app (title bar cropped) running the same <code>ls</code>, <code>cat</code> and <code>git log</code>,
-  without and with bTerm. The poem is the opening of <i>আমার সোনার বাংলা</i> by Rabindranath Tagore.
+  Real screenshots of macOS Terminal.app (title bar cropped) running
+  <a href="examples/জ্যোৎস্নার-বাঁশি.sh"><code>examples/জ্যোৎস্নার-বাঁশি.sh</code></a>, without and with bTerm:
+  a poem written so that nearly every word uses a letter combination terminals break.
   Retake them with <a href="scripts/readme-shots.sh"><code>scripts/readme-shots.sh</code></a>.
 </sub></p>
 
@@ -67,6 +68,26 @@ you would use tmux, and everything in it shows correct Bangla: `ls`, `cat`,
 | Cursor while editing Bangla | lands in the wrong place | follows the text |
 | Copy and paste | depends on the terminal | real Unicode Bangla |
 | Your terminal and programs | — | unchanged |
+
+<details>
+<summary><b>What breaks, exactly?</b> Measured in macOS Terminal.app</summary>
+
+| Pattern | Examples | Without bTerm |
+|---|---|---|
+| `ে`/`ো` on a joined letter | ক্ষেত, প্রেম, স্রোত, জ্যোৎস্না | the sign splits into a `(` in front and the word falls apart |
+| Two `ে`/`ো` in one word | মেঘের, ভোরের, দেখেছি, কৈশোর | the second sign detaches or goes missing |
+| `আ` followed by a letter | আমার, আকাশ, আঁধার, আষাঢ় | the next letter disappears under `আ` |
+| `র্` (reph) with a vowel sign | কর্মে, সূর্যের, কার্তিক, দর্পণ | wide gaps open inside the word |
+| Joined letter + `া`/`ী` | প্রাণে, ঘ্রাণে, সন্ধ্যা, স্ত্রী | `া`/`ী` drifts off on its own |
+| `ৃ` with a joined letter | বৃষ্টি, দৃষ্টি | the word splits in two |
+
+Simple letters with one vowel sign (কি, মা, সুর) mostly survive, which is why
+broken Bangla in a terminal often looks *almost* right until a real sentence
+comes along.
+[`examples/জ্যোৎস্নার-বাঁশি.sh`](examples/জ্যোৎস্নার-বাঁশি.sh) uses these
+patterns in nearly every word.
+
+</details>
 
 ## Install
 
