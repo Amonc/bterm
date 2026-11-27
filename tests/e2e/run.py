@@ -213,7 +213,10 @@ def zsh_line_editing_keeps_the_cursor_in_step():
 @test
 def autostart_block_starts_bterm_in_a_new_shell():
     home = os.path.join(TMP, "auto-home"); os.makedirs(home, exist_ok=True)
-    env = dict(os.environ); env.update(HOME=home, SHELL="/bin/zsh", PATH=os.path.dirname(BTERM) + ":" + env["PATH"])
+    # bTerm starts $SHELL: a zsh that skips system-wide start-up files, like the -d below.
+    shell = os.path.join(TMP, "auto-shell", "zsh"); os.makedirs(os.path.dirname(shell), exist_ok=True)
+    open(shell, "w").write('#!/bin/sh\nexec /bin/zsh -d "$@"\n'); os.chmod(shell, 0o755)
+    env = dict(os.environ); env.update(HOME=home, SHELL=shell, PATH=os.path.dirname(BTERM) + ":" + env["PATH"])
     env.pop("ZDOTDIR", None); env.pop("BTERM_NO_AUTOSTART", None)
     rc = os.path.join(home, ".zshrc")
     open(rc, "w").write("PS1='%% '\n")
