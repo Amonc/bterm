@@ -33,10 +33,17 @@ New-Item -ItemType Directory -Force "$Wt\settings" | Out-Null
 
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 function Shot($name, $command) {
+    Write-Host "[$name] starting: $command"
     Get-Process WindowsTerminal -ErrorAction SilentlyContinue | Stop-Process -Force
     Start-Sleep 1
-    Start-Process "$Wt\WindowsTerminal.exe" -ArgumentList "new-tab --title $name -- $command"
+    try {
+        Start-Process "$Wt\WindowsTerminal.exe" -ArgumentList "new-tab --title $name -- $command"
+    } catch {
+        Write-Host "[$name] could not start Windows Terminal: $_"
+        return
+    }
     Start-Sleep 14
+    Write-Host "[$name] windows: $((Get-Process WindowsTerminal -ErrorAction SilentlyContinue | Measure-Object).Count)"
     $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
     $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
     $g = [System.Drawing.Graphics]::FromImage($bmp)

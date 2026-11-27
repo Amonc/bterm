@@ -26,8 +26,16 @@ jobs:
           "WT_DIR=$dir" >> $env:GITHUB_ENV
       - name: Screenshots
         shell: pwsh
-        run: tests/windows/screenshot.ps1 -Bterm target\release\bterm.exe -Wt $env:WT_DIR
+        # In a console of its own: Windows Terminal must not take over the
+        # step's hidden console.
+        run: |
+          New-Item -ItemType Directory -Force screenshots | Out-Null
+          $args = "-NoProfile -ExecutionPolicy Bypass -File tests\windows\screenshot.ps1 -Bterm target\release\bterm.exe -Wt `"$env:WT_DIR`""
+          $p = Start-Process pwsh -ArgumentList $args -PassThru -RedirectStandardOutput screenshots\log.txt -RedirectStandardError screenshots\err.txt
+          if (-not $p.WaitForExit(240000)) { Write-Host "timed out"; $p | Stop-Process -Force }
+          Get-Content screenshots\log.txt, screenshots\err.txt -ErrorAction SilentlyContinue
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: windows-terminal-screenshots
           path: screenshots
