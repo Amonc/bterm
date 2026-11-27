@@ -1,0 +1,15 @@
+[package]
+name = "conpty-probe"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# Not part of the workspace: a one-off experiment run on Windows CI to see
+# what ConPTY does with Bangla text.
+[workspace]
+
+[dependencies]
+windows-sys = { version = "0.59", features = [
+  "Win32_Foundation", "Win32_System_Console", "Win32_System_Threading",
+  "Win32_System_Pipes", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_IO",
+] }

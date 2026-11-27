@@ -21,3 +21,4 @@ docs/**/*.html
 # npm package: the downloaded program
 /npm/vendor/
 *.tgz
+/tools/*/target/

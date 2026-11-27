@@ -1,0 +1,23 @@
+name: conpty-probe
+on:
+  push:
+    branches: [windows]
+    paths: [tools/conpty-probe/**, .github/workflows/conpty-probe.yml]
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build --release --manifest-path tools/conpty-probe/Cargo.toml
+      - run: tools/conpty-probe/target/release/conpty-probe.exe > probe.txt
+        shell: pwsh
+      - run: Get-Content -Encoding utf8 probe.txt
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: probe-${{ matrix.os }}
+          path: probe.txt
