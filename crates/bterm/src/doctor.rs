@@ -8,7 +8,7 @@ use bterm_core::ClusterMap;
 
 use crate::app::{self, Profiles};
 use crate::font;
-use crate::pty;
+use crate::sys::Console;
 use crate::syswidth::{init_locale, system_flavour, WidthPolicy};
 
 pub fn run(policy: &WidthPolicy) -> io::Result<()> {
@@ -41,15 +41,26 @@ pub fn run(policy: &WidthPolicy) -> io::Result<()> {
     }
 
     // Locale and widths
-    let utf8 = locale.to_ascii_uppercase().contains("UTF-8") || locale.to_ascii_uppercase().contains("UTF8");
-    writeln!(out, "[{}] locale: {}", ok(utf8), locale)?;
-    if !utf8 {
-        writeln!(out, "     fix: export LANG=en_US.UTF-8 (or another UTF-8 locale)")?;
+    if cfg!(windows) {
+        let _ = (&locale, system_flavour);
+        writeln!(out, "[ok] widths: the Windows console counts every Bangla character as one column; bTerm translates")?;
+        let shell = crate::sys::default_shell();
+        writeln!(out, "[ok] shell: {shell} (override with BTERM_SHELL)")?;
+        if shell.eq_ignore_ascii_case("powershell.exe") {
+            writeln!(out, "[{}] Windows PowerShell 5 drops vowel signs from Bangla you type (its line editor is old);", ok(false))?;
+            writeln!(out, "     output is fine. For typing Bangla, install PowerShell 7: winget install Microsoft.PowerShell")?;
+        }
+    } else {
+        let utf8 = locale.to_ascii_uppercase().contains("UTF-8") || locale.to_ascii_uppercase().contains("UTF8");
+        writeln!(out, "[{}] locale: {}", ok(utf8), locale)?;
+        if !utf8 {
+            writeln!(out, "     fix: export LANG=en_US.UTF-8 (or another UTF-8 locale)")?;
+        }
+        writeln!(out, "[ok] width model: {} (this system's C library counts Bangla as \"{}\")",
+                 policy.name(), system_flavour().name())?;
+        let profiles = Profiles::load(std::env::var("BTERM_PROFILES").ok().as_deref()).unwrap_or_else(|_| Profiles::load(None).unwrap());
+        writeln!(out, "     per-program models: {}", profiles.describe())?;
     }
-    writeln!(out, "[ok] width model: {} (this system's C library counts Bangla as \"{}\")",
-             policy.name(), system_flavour().name())?;
-    let profiles = Profiles::load(std::env::var("BTERM_PROFILES").ok().as_deref()).unwrap_or_else(|_| Profiles::load(None).unwrap());
-    writeln!(out, "     per-program models: {}", profiles.describe())?;
 
     // Terminal
     let term = std::env::var("TERM").unwrap_or_default();
@@ -59,11 +70,11 @@ pub fn run(policy: &WidthPolicy) -> io::Result<()> {
         writeln!(out, "     (running inside bTerm)")?;
     }
 
-    if io::stdin().is_terminal() && io::stdout().is_terminal() && std::env::var_os("BTERM").is_none() {
-        let saved = pty::get_termios(0)?;
-        pty::set_termios(0, &pty::make_raw(&saved))?;
-        let probe = app::probe(Duration::from_millis(600));
-        pty::set_termios(0, &saved)?;
+    if Console::is_terminal() && std::env::var_os("BTERM").is_none() {
+        let mut console = Console::new();
+        console.enter_raw()?;
+        let probe = app::probe(&console, Duration::from_millis(600));
+        console.leave_raw();
         write!(out, "\r")?;
         match probe.glyph_advance {
             Some(1) => writeln!(out, "[{}] the terminal draws bTerm glyphs one cell wide", ok(true))?,
@@ -91,7 +102,9 @@ pub fn run(policy: &WidthPolicy) -> io::Result<()> {
 }
 
 fn fallback_help(program: &str) -> Vec<String> {
+    let program = if program.is_empty() && std::env::var_os("WT_SESSION").is_some() { "WindowsTerminal" } else { program };
     let all = [
+        ("WindowsTerminal", "Windows Terminal (1.21 or newer): Settings > Profiles > Defaults > Appearance > Font face: Cascadia Mono, Bangla Terminal Mono"),
         ("Apple_Terminal", "Terminal.app: nothing to set; macOS uses installed fonts as fallback automatically."),
         ("iTerm.app", "iTerm2: Settings > Profiles > Text > \"Use a different font for non-ASCII text\" > Bangla Terminal Mono."),
         ("WezTerm", "WezTerm: font = wezterm.font_with_fallback { 'Your Font', 'Bangla Terminal Mono' }"),

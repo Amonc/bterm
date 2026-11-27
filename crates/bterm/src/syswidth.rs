@@ -8,6 +8,7 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+#[cfg(unix)]
 use std::ffi::CStr;
 
 use bterm_core::width::generic_width;
@@ -39,6 +40,14 @@ impl WidthPolicy {
 }
 
 /// Make `wcwidth` answer for UTF-8 text. Returns the locale in effect.
+#[cfg(windows)]
+pub fn init_locale() -> String {
+    // Windows has no wcwidth; bTerm uses its own tables there.
+    String::from("UTF-8 (Windows)")
+}
+
+/// Make `wcwidth` answer for UTF-8 text. Returns the locale in effect.
+#[cfg(unix)]
 pub fn init_locale() -> String {
     // SAFETY: called once at start-up before any other thread exists.
     unsafe {
@@ -59,6 +68,7 @@ pub fn init_locale() -> String {
     }
 }
 
+#[cfg(unix)]
 unsafe fn codeset_is_utf8() -> bool {
     let p = libc::nl_langinfo(libc::CODESET);
     if p.is_null() {
@@ -78,11 +88,20 @@ pub fn system_flavour() -> WidthModel {
     }
 }
 
+#[cfg(unix)]
 extern "C" {
     // POSIX; not exported by the `libc` crate on every platform.
     fn wcwidth(c: libc::wchar_t) -> libc::c_int;
 }
 
+#[cfg(windows)]
+fn system_wcwidth(c: char) -> Option<u8> {
+    // No C-library widths on Windows: report the console's own view, where
+    // every Bangla character (marks too) takes a cell.
+    (0x0980..=0x09FF).contains(&(c as u32)).then_some(1)
+}
+
+#[cfg(unix)]
 fn system_wcwidth(c: char) -> Option<u8> {
     // SAFETY: wcwidth only reads locale data.
     let w = unsafe { wcwidth(c as libc::wchar_t) };

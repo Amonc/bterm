@@ -70,6 +70,9 @@ pub fn start() -> Option<Watcher> {
     if std::env::var("BTERM_CLIPBOARD").is_ok_and(|v| v == "osc52" || v == "off") {
         return None;
     }
+    #[cfg(windows)]
+    return start_windows();
+    #[allow(unreachable_code)]
     let (paste, copy) = tools()?;
     let stop = Arc::new(AtomicBool::new(false));
     let flag = stop.clone();
@@ -91,6 +94,36 @@ pub fn start() -> Option<Watcher> {
                 let fixed = bterm_core::decode(text);
                 if write(&copy, &fixed) {
                     last = fixed.into_bytes();
+                }
+            }
+        })
+        .ok()?;
+    Some(Watcher { stop })
+}
+
+/// Windows: the clipboard's change counter tells cheaply when to look.
+#[cfg(windows)]
+fn start_windows() -> Option<Watcher> {
+    use crate::sys::clipboard;
+    let stop = Arc::new(AtomicBool::new(false));
+    let flag = stop.clone();
+    thread::Builder::new()
+        .name("bterm-clipboard".into())
+        .spawn(move || {
+            let mut seen = clipboard::sequence();
+            while !flag.load(Ordering::Relaxed) {
+                thread::sleep(Duration::from_millis(300));
+                let now = clipboard::sequence();
+                if now == seen {
+                    continue;
+                }
+                seen = now;
+                let Some(text) = clipboard::get() else { continue };
+                if !text.chars().any(bterm_core::is_bterm_char) {
+                    continue;
+                }
+                if clipboard::set(&bterm_core::decode(&text)) {
+                    seen = clipboard::sequence();
                 }
             }
         })

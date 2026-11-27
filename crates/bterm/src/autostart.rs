@@ -13,6 +13,7 @@ pub const FAILED: u8 = 97;
 /// Set by the block for the bTerm it starts.
 pub const MARKER: &str = "BTERM_AUTOSTARTED";
 
+#[cfg_attr(windows, allow(dead_code))]
 const POSIX_BLOCK: &str = r#"# Start bTerm in every new terminal. Turn off with: bterm autostart off
 if [ -z "${BTERM:-}" ] && [ -z "${BTERM_NO_AUTOSTART:-}" ] && [ -t 0 ] && [ -t 1 ] && [ "${TERM:-dumb}" != dumb ]; then
   case $- in *i*)
@@ -25,12 +26,24 @@ if [ -z "${BTERM:-}" ] && [ -z "${BTERM_NO_AUTOSTART:-}" ] && [ -t 0 ] && [ -t 1
   esac
 fi"#;
 
+#[cfg_attr(windows, allow(dead_code))]
 const FISH_BLOCK: &str = r#"# Start bTerm in every new terminal. Turn off with: bterm autostart off
 if status is-interactive; and not set -q BTERM; and not set -q BTERM_NO_AUTOSTART; and isatty stdin; and isatty stdout; and test "$TERM" != dumb; and command -q bterm
     BTERM_AUTOSTARTED=1 bterm
     set -l bterm_status $status
     test $bterm_status -eq 97; or exit $bterm_status
 end"#;
+
+#[cfg_attr(unix, allow(dead_code))]
+const POWERSHELL_BLOCK: &str = r#"# Start bTerm in every new terminal. Turn off with: bterm autostart off
+if (-not $env:BTERM -and -not $env:BTERM_NO_AUTOSTART -and -not [Console]::IsInputRedirected -and
+    -not [Console]::IsOutputRedirected -and (Get-Command bterm -ErrorAction SilentlyContinue)) {
+    $env:BTERM_AUTOSTARTED = '1'
+    bterm
+    $bterm_status = $LASTEXITCODE
+    Remove-Item Env:BTERM_AUTOSTARTED -ErrorAction SilentlyContinue
+    if ($bterm_status -ne 97) { [Environment]::Exit($bterm_status) }
+}"#;
 
 /// The start-up file of the user's shell and the block that goes in it.
 pub struct Target {
@@ -39,6 +52,33 @@ pub struct Target {
     block: &'static str,
 }
 
+/// Windows: the PowerShell profile of the shell bTerm starts.
+#[cfg(windows)]
+pub fn target() -> Result<Target, String> {
+    let shell_path = crate::sys::default_shell();
+    let shell = std::path::Path::new(&shell_path)
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    if shell != "pwsh" && shell != "powershell" {
+        return Err(format!(
+            "autostart works with PowerShell, but bTerm starts {shell_path:?} here.\n\
+             Set BTERM_SHELL=pwsh.exe (or powershell.exe), or start bTerm yourself with: bterm"
+        ));
+    }
+    // Ask PowerShell where its profile is (Documents may be redirected).
+    let out = std::process::Command::new(&shell_path)
+        .args(["-NoLogo", "-NoProfile", "-Command", "$PROFILE.CurrentUserCurrentHost"])
+        .output()
+        .map_err(|e| format!("cannot run {shell_path}: {e}"))?;
+    let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if path.is_empty() {
+        return Err(format!("{shell_path} did not report its profile path"));
+    }
+    Ok(Target { shell, file: PathBuf::from(path), block: POWERSHELL_BLOCK })
+}
+
+#[cfg(unix)]
 pub fn target() -> Result<Target, String> {
     let home = std::env::var_os("HOME").filter(|h| !h.is_empty()).map(PathBuf::from).ok_or("HOME is not set")?;
     let shell_path = std::env::var("SHELL").unwrap_or_default();

@@ -2,8 +2,6 @@
 //! and draw the result on the real terminal with Bangla as glyphs.
 
 use std::io;
-use std::os::fd::RawFd;
-use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -11,7 +9,7 @@ use bterm_core::WidthModel;
 
 use crate::copy::{self, CopyMode, Outcome};
 use crate::font;
-use crate::pty::{self, Child};
+use crate::sys::{self, Child, Console, Event, Events};
 use crate::render::{RenderMode, Renderer};
 use crate::syswidth::{system_flavour, WidthPolicy};
 use crate::term::Term;
@@ -30,52 +28,11 @@ pub struct Config {
     pub snap_cursor: bool,
 }
 
-const STDIN: RawFd = 0;
-const STDOUT: RawFd = 1;
-
 /// Longest we keep reading program output before drawing a frame.
 const FRAME_BUDGET: Duration = Duration::from_millis(12);
 const FRAME_BYTES: usize = 512 * 1024;
 /// Longest an application may hold the screen with synchronized output.
 const SYNC_TIMEOUT: Duration = Duration::from_millis(250);
-
-static SIGNAL_PIPE: AtomicI32 = AtomicI32::new(-1);
-
-extern "C" fn on_signal(sig: libc::c_int) {
-    let fd = SIGNAL_PIPE.load(Ordering::Relaxed);
-    if fd >= 0 {
-        let b = sig as u8;
-        // SAFETY: write(2) is async-signal-safe; the pipe is non-blocking.
-        unsafe { libc::write(fd, (&b as *const u8).cast(), 1) };
-    }
-}
-
-/// Puts the real terminal back the way it was, whatever way we leave.
-struct TtyGuard {
-    original: libc::termios,
-    active: bool,
-}
-
-impl TtyGuard {
-    fn enter() -> io::Result<TtyGuard> {
-        let original = pty::get_termios(STDIN)?;
-        pty::set_termios(STDIN, &pty::make_raw(&original))?;
-        Ok(TtyGuard { original, active: true })
-    }
-
-    fn leave(&mut self) {
-        if self.active {
-            let _ = pty::set_termios(STDIN, &self.original);
-            self.active = false;
-        }
-    }
-}
-
-impl Drop for TtyGuard {
-    fn drop(&mut self) {
-        self.leave();
-    }
-}
 
 /// What the real terminal told us at start-up.
 #[derive(Debug, Default, Clone)]
@@ -188,7 +145,7 @@ impl LateReplies {
 
 /// Ask the terminal where the cursor is, how wide it draws our glyphs, and
 /// what it calls itself. A DA1 request at the end marks "no more answers".
-pub fn probe(timeout: Duration) -> Probe {
+pub fn probe(console: &Console, timeout: Duration) -> Probe {
     let mut request = Vec::new();
     request.extend_from_slice(b"\x1b[6n"); // cursor position
     request.extend_from_slice(b"\x1b7"); // save cursor
@@ -197,7 +154,7 @@ pub fn probe(timeout: Duration) -> Probe {
     request.extend_from_slice(b"\x1b8\x1b[K"); // restore, erase the glyph
     request.extend_from_slice(b"\x1b[>q"); // XTVERSION
     request.extend_from_slice(b"\x1b[c"); // DA1: every terminal answers this
-    if pty::write_all(STDOUT, &request).is_err() {
+    if console.write_all(&request).is_err() {
         return Probe::default();
     }
 
@@ -210,16 +167,7 @@ pub fn probe(timeout: Duration) -> Probe {
         if left.is_zero() {
             break;
         }
-        let mut p = libc::pollfd { fd: STDIN, events: libc::POLLIN, revents: 0 };
-        // SAFETY: one valid pollfd.
-        let r = unsafe { libc::poll(&mut p, 1, left.as_millis().min(1000) as libc::c_int) };
-        if r <= 0 {
-            if r < 0 && io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
-                continue;
-            }
-            break;
-        }
-        match pty::read(STDIN, &mut buf) {
+        match console.read_timeout(&mut buf, left.min(Duration::from_secs(1))) {
             Ok(Some(n)) if n > 0 => data.extend_from_slice(&buf[..n]),
             _ => break,
         }
@@ -380,6 +328,8 @@ enum InputState {
 
 pub struct App {
     cfg: Config,
+    console: Console,
+    events: Events,
     child: Child,
     term: Term,
     parser: vte::Parser,
@@ -486,7 +436,7 @@ impl App {
                     WidthPolicy::System => WidthPolicy::Fixed(WidthModel::Narrow),
                     WidthPolicy::Fixed(WidthModel::Narrow) => WidthPolicy::Fixed(WidthModel::Wide),
                     WidthPolicy::Fixed(WidthModel::Wide) => WidthPolicy::Fixed(WidthModel::Grapheme),
-                    WidthPolicy::Fixed(WidthModel::Grapheme) => WidthPolicy::System,
+                    WidthPolicy::Fixed(WidthModel::Grapheme | WidthModel::Codepoint) => WidthPolicy::System,
                 };
                 self.term.set_width_policy(next);
                 self.flash(&format!("bTerm: width model {} (applies to new output)", describe_policy(next)));
@@ -525,7 +475,7 @@ impl App {
         }
         self.last_profile_check = Instant::now();
         // No foreground process (it already exited): keep the current model.
-        let Some(name) = pty::foreground_process(self.child.master) else { return };
+        let Some(name) = self.child.foreground_process() else { return };
         if name == self.foreground {
             return;
         }
@@ -544,15 +494,15 @@ impl App {
     }
 
     fn resize(&mut self) {
-        let Some(ws) = pty::window_size(STDOUT) else { return };
-        let (rows, cols) = (ws.ws_row as usize, ws.ws_col as usize);
+        let Some(size) = self.console.size() else { return };
+        let (rows, cols) = (size.rows as usize, size.cols as usize);
         if rows == self.term.rows() && cols == self.term.cols() {
             return;
         }
         self.term.resize(rows, cols);
-        self.term.pixel_size = (ws.ws_xpixel, ws.ws_ypixel);
+        self.term.pixel_size = (size.xpixel, size.ypixel);
         self.renderer.resize(rows, cols);
-        pty::set_window_size(self.child.master, &ws);
+        self.child.resize(size);
     }
 
     fn frame(&mut self) {
@@ -571,7 +521,7 @@ impl App {
 
     fn flush(&mut self) -> io::Result<()> {
         if !self.out.is_empty() {
-            pty::write_all(STDOUT, &self.out)?;
+            self.console.write_all(&self.out)?;
             self.out.clear();
         }
         Ok(())
@@ -594,47 +544,15 @@ fn describe_policy(p: WidthPolicy) -> String {
     }
 }
 
-fn install_signals() -> io::Result<RawFd> {
-    let mut fds = [0 as RawFd; 2];
-    // SAFETY: pipe fills two descriptors.
-    if unsafe { libc::pipe(fds.as_mut_ptr()) } != 0 {
-        return Err(io::Error::last_os_error());
-    }
-    for fd in fds {
-        pty::set_nonblocking(fd)?;
-        // SAFETY: descriptors we own.
-        unsafe {
-            let flags = libc::fcntl(fd, libc::F_GETFD);
-            libc::fcntl(fd, libc::F_SETFD, flags | libc::FD_CLOEXEC);
-        }
-    }
-    SIGNAL_PIPE.store(fds[1], Ordering::Relaxed);
-    for sig in [libc::SIGWINCH, libc::SIGCHLD, libc::SIGTERM, libc::SIGHUP, libc::SIGINT, libc::SIGCONT] {
-        // SAFETY: installing a handler that only calls write(2).
-        unsafe {
-            let mut sa: libc::sigaction = std::mem::zeroed();
-            sa.sa_sigaction = on_signal as *const () as usize;
-            sa.sa_flags = libc::SA_RESTART;
-            libc::sigemptyset(&mut sa.sa_mask);
-            libc::sigaction(sig, &sa, std::ptr::null_mut());
-        }
-    }
-    // A closed terminal must not kill us before we restore its state.
-    unsafe { libc::signal(libc::SIGPIPE, libc::SIG_IGN) };
-    Ok(fds[0])
-}
-
 /// Run `cfg.command` under bterm. Returns the program's exit code.
 pub fn run(cfg: Config) -> io::Result<i32> {
-    // SAFETY: isatty only inspects the descriptor.
-    let on_tty = unsafe { libc::isatty(STDIN) == 1 && libc::isatty(STDOUT) == 1 };
-    if !on_tty || std::env::var_os("BTERM").is_some() {
+    if !Console::is_terminal() || std::env::var_os("BTERM").is_some() {
         // Nothing to draw on (a pipe), or already inside bTerm: just run it.
-        return exec_directly(&cfg.command);
+        return sys::run_directly(&cfg.command);
     }
-    let ws = pty::window_size(STDOUT)
-        .ok_or_else(|| io::Error::other("cannot read the terminal size"))?;
-    let (rows, cols) = (ws.ws_row as usize, ws.ws_col as usize);
+    let mut console = Console::new();
+    let size = console.size().ok_or_else(|| io::Error::other("cannot read the terminal size"))?;
+    let (rows, cols) = (size.rows as usize, size.cols as usize);
 
     let font_state = font::status();
     let local = std::env::var_os("SSH_CONNECTION").is_none() && std::env::var_os("SSH_TTY").is_none();
@@ -646,13 +564,12 @@ pub fn run(cfg: Config) -> io::Result<i32> {
         RenderMode::Font
     });
 
-    let signal_fd = install_signals()?;
-    let mut guard = TtyGuard::enter()?;
-    let original = guard.original;
-    let probed = probe(Duration::from_millis(700));
+    let events = Events::new()?;
+    console.enter_raw()?;
+    let probed = probe(&console, Duration::from_millis(700));
 
     let mut term = Term::new(rows, cols, cfg.width, cfg.history);
-    term.pixel_size = (ws.ws_xpixel, ws.ws_ypixel);
+    term.pixel_size = (size.xpixel, size.ypixel);
     let mut renderer = Renderer::new(rows, cols, mode);
     renderer.snap_cursor = cfg.snap_cursor;
 
@@ -682,7 +599,7 @@ pub fn run(cfg: Config) -> io::Result<i32> {
             renderer.assume_blank();
         }
     }
-    pty::write_all(STDOUT, &out)?;
+    console.write_all(&out)?;
     out.clear();
 
     let mut env = vec![
@@ -693,10 +610,12 @@ pub fn run(cfg: Config) -> io::Result<i32> {
         Ok(t) if !t.is_empty() && t != "dumb" => {}
         _ => env.push(("TERM".to_string(), "xterm-256color".to_string())),
     }
-    let child = pty::spawn(&cfg.command, &ws, Some(&original), &env)?;
+    let child = Child::spawn(&cfg.command, size, &console, &env, &events)?;
 
     let mut app = App {
         cfg,
+        console,
+        events,
         child,
         term,
         parser: vte::Parser::new(),
@@ -723,6 +642,12 @@ pub fn run(cfg: Config) -> io::Result<i32> {
         app.term.set_positions(profiles.positions(&first));
         app.foreground = first.rsplit('/').next().unwrap_or(&first).to_string();
     }
+    if cfg!(windows) {
+        // Everything reaches bTerm through the Windows console, which counts
+        // every character as one column and wraps at its own margin.
+        app.term.set_console_host(true);
+        app.term.set_positions(Some(WidthModel::Codepoint));
+    }
 
     if mode == RenderMode::Passthrough && app.cfg.mode.is_none() {
         app.flash("bTerm: font not installed, showing unshaped text. Run: bterm font install");
@@ -743,7 +668,7 @@ pub fn run(cfg: Config) -> io::Result<i32> {
         }
     }));
     let _clipboard = crate::clipwatch::start();
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| event_loop(&mut app, signal_fd)));
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| event_loop(&mut app)));
 
     // Leave the real terminal as we found it.
     let bye = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -755,18 +680,16 @@ pub fn run(cfg: Config) -> io::Result<i32> {
         bye
     }))
     .unwrap_or_else(|_| EMERGENCY_RESET.to_vec());
-    let _ = pty::write_all(STDOUT, &bye);
-    guard.leave();
+    let _ = app.console.write_all(&bye);
+    app.console.leave_raw();
     std::panic::set_hook(previous_hook);
-    // SAFETY: closing a descriptor we own.
-    unsafe { libc::close(app.child.master) };
+    app.child.close();
 
     let result = match result {
         Ok(r) => r,
         Err(_) => {
             let what = PANIC.lock().ok().and_then(|mut s| s.take()).unwrap_or_else(|| "unknown error".into());
-            // SAFETY: our own child's process group.
-            unsafe { libc::kill(-app.child.pid, libc::SIGHUP) };
+            app.child.hangup();
             return Err(io::Error::other(format!(
                 "internal error, the session was closed.\n  {what}\n  Please report this at https://github.com/Amonc/bterm/issues"
             )));
@@ -777,7 +700,7 @@ pub fn run(cfg: Config) -> io::Result<i32> {
     Ok(app.exit_code.unwrap_or_else(|| {
         // The pty closed before the child was reaped: wait for it briefly.
         for _ in 0..50 {
-            if let Some(code) = pty::try_wait(app.child.pid) {
+            if let Some(code) = app.child.try_wait() {
                 return code;
             }
             std::thread::sleep(Duration::from_millis(10));
@@ -790,8 +713,7 @@ pub fn run(cfg: Config) -> io::Result<i32> {
 const EMERGENCY_RESET: &[u8] =
     b"\x1b[?2026l\x1b[?1049l\x1b[m\x1b]8;;\x1b\\\x1b[?25h\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?1004l\x1b[?2004l\x1b[?1l\x1b>\x1b[0 q\r\n";
 
-fn event_loop(app: &mut App, signal_fd: RawFd) -> io::Result<()> {
-    let mut buf = vec![0u8; 64 * 1024];
+fn event_loop(app: &mut App) -> io::Result<()> {
     let mut frame_due = false;
     let mut frame_started = Instant::now();
     let mut frame_bytes = 0usize;
@@ -799,95 +721,59 @@ fn event_loop(app: &mut App, signal_fd: RawFd) -> io::Result<()> {
     let mut child_gone_at: Option<Instant> = None;
 
     loop {
-        let mut fds = [
-            libc::pollfd { fd: STDIN, events: libc::POLLIN, revents: 0 },
-            libc::pollfd { fd: app.child.master, events: libc::POLLIN, revents: 0 },
-            libc::pollfd { fd: signal_fd, events: libc::POLLIN, revents: 0 },
-        ];
-        if app.copy.is_some() {
-            // The program's output waits while the user is selecting text.
-            fds[1].events = 0;
-        }
-        if !app.to_child.is_empty() {
-            fds[1].events |= libc::POLLOUT;
-        }
-        let timeout: libc::c_int = if frame_due {
-            0
+        let timeout = if frame_due {
+            Duration::ZERO
         } else if child_gone_at.is_some() {
-            40
+            Duration::from_millis(40)
         } else if let Some(t) = app.flash_until {
-            t.saturating_duration_since(Instant::now()).as_millis().clamp(1, 2000) as libc::c_int
+            t.saturating_duration_since(Instant::now()).clamp(Duration::from_millis(1), Duration::from_secs(2))
         } else if sync_since.is_some() {
-            SYNC_TIMEOUT.as_millis() as libc::c_int
+            SYNC_TIMEOUT
         } else {
-            1000
+            Duration::from_secs(1)
         };
-        // SAFETY: three valid pollfds.
-        let ready = unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, timeout) };
-        if ready < 0 {
-            let err = io::Error::last_os_error();
-            if err.kind() == io::ErrorKind::Interrupted {
-                continue;
-            }
-            return Err(err);
-        }
+        // The program's output waits while the user is selecting text.
+        let events = app.events.wait(&app.child, timeout, app.copy.is_none(), !app.to_child.is_empty())?;
+        let idle = events.is_empty();
 
-        // --- signals ---------------------------------------------------------
-        if fds[2].revents & libc::POLLIN != 0 {
-            let mut sigs = [0u8; 64];
-            while let Ok(Some(n)) = pty::read(signal_fd, &mut sigs) {
-                if n == 0 {
-                    break;
+        // --- terminal, keyboard and signals ----------------------------------
+        let mut output = Vec::new();
+        let mut eof = false;
+        for event in events {
+            match event {
+                Event::Resized => {
+                    if app.copy.take().is_some() {
+                        app.renderer.overlay_closed(&mut app.term);
+                    }
+                    app.resize();
+                    frame_due = true;
                 }
-                for &s in &sigs[..n] {
-                    match s as libc::c_int {
-                        libc::SIGWINCH => {
-                            if app.copy.take().is_some() {
-                                app.renderer.overlay_closed(&mut app.term);
-                            }
-                            app.resize();
-                            frame_due = true;
+                Event::ChildExited => {
+                    if app.exit_code.is_none() {
+                        app.exit_code = app.child.try_wait();
+                        if app.exit_code.is_some() {
+                            child_gone_at = Some(Instant::now());
                         }
-                        libc::SIGCHLD => {
-                            if app.exit_code.is_none() {
-                                app.exit_code = pty::try_wait(app.child.pid);
-                                if app.exit_code.is_some() {
-                                    child_gone_at = Some(Instant::now());
-                                }
-                            }
-                        }
-                        libc::SIGCONT => {
-                            // Back from a stop: the terminal may be in any state.
-                            app.renderer.invalidate();
-                            app.term.damage_all = true;
-                            frame_due = true;
-                        }
-                        libc::SIGTERM | libc::SIGHUP | libc::SIGINT => {
-                            // SAFETY: signalling our own child's process group.
-                            unsafe { libc::kill(-app.child.pid, libc::SIGHUP) };
-                            app.exit_code = Some(128 + s as i32);
-                            return Ok(());
-                        }
-                        _ => {}
                     }
                 }
-                if n < sigs.len() {
-                    break;
+                Event::Resume => {
+                    // Back from a stop: the terminal may be in any state.
+                    app.renderer.invalidate();
+                    app.term.damage_all = true;
+                    frame_due = true;
                 }
-            }
-        }
-
-        // --- keyboard ----------------------------------------------------------
-        if fds[0].revents & (libc::POLLIN | libc::POLLHUP) != 0 {
-            match pty::read(STDIN, &mut buf)? {
-                Some(0) => {
+                Event::Terminate(code) => {
+                    app.child.hangup();
+                    app.exit_code = Some(code);
+                    return Ok(());
+                }
+                Event::InputClosed => {
                     // The real terminal went away.
-                    unsafe { libc::kill(-app.child.pid, libc::SIGHUP) };
+                    app.child.hangup();
                     app.exit_code = Some(129);
                     return Ok(());
                 }
-                Some(n) => {
-                    let data = buf[..n].to_vec();
+                Event::Input(data) => {
                     if app.handle_input(&data) {
                         frame_due = true;
                     }
@@ -895,7 +781,8 @@ fn event_loop(app: &mut App, signal_fd: RawFd) -> io::Result<()> {
                         app.flush()?;
                     }
                 }
-                None => {}
+                Event::Output(data) => output.push(data),
+                Event::OutputClosed => eof = true,
             }
         }
 
@@ -904,47 +791,32 @@ fn event_loop(app: &mut App, signal_fd: RawFd) -> io::Result<()> {
             app.to_child.append(&mut app.term.replies);
         }
         if !app.to_child.is_empty() {
-            match pty::write(app.child.master, &app.to_child) {
-                Ok(n) => {
-                    app.to_child.drain(..n);
-                }
-                Err(e) if e.raw_os_error() == Some(libc::EIO) => app.to_child.clear(),
-                Err(e) => return Err(e),
-            }
+            let n = app.child.write(&app.to_child)?;
+            app.to_child.drain(..n);
         }
 
         // --- from the program --------------------------------------------------
-        let mut eof = false;
-        if app.copy.is_none() && fds[1].revents & (libc::POLLIN | libc::POLLHUP | libc::POLLERR) != 0 {
-            match pty::read(app.child.master, &mut buf) {
-                Ok(Some(0)) => eof = true,
-                Ok(Some(n)) => {
-                    if !frame_due {
-                        frame_started = Instant::now();
-                        frame_bytes = 0;
-                    }
-                    // Widths are decided as text is laid out, so know who is
-                    // writing before interpreting what was written.
-                    app.update_profile();
-                    // A shell's line editor turns line buffering off while it
-                    // reads a command; a command printing output has it on.
-                    let editing = pty::get_termios(app.child.master).map_or(true, |t| t.c_lflag & libc::ICANON == 0);
-                    app.term.set_editing(editing);
-                    app.parser.advance(&mut app.term, &buf[..n]);
-                    app.last_output = Instant::now();
-                    frame_bytes += n;
-                    frame_due = true;
-                    if child_gone_at.is_some() {
-                        child_gone_at = Some(Instant::now());
-                    }
-                    if !app.term.replies.is_empty() {
-                        app.to_child.append(&mut app.term.replies);
-                    }
-                }
-                Ok(None) => {}
-                // Linux reports the closed pty as EIO.
-                Err(e) if e.raw_os_error() == Some(libc::EIO) => eof = true,
-                Err(e) => return Err(e),
+        for data in output {
+            if !frame_due {
+                frame_started = Instant::now();
+                frame_bytes = 0;
+            }
+            // Widths are decided as text is laid out, so know who is
+            // writing before interpreting what was written.
+            app.update_profile();
+            // A shell's line editor turns line buffering off while it
+            // reads a command; a command printing output has it on.
+            let editing = app.child.line_editing().unwrap_or(true);
+            app.term.set_editing(editing);
+            app.parser.advance(&mut app.term, &data);
+            app.last_output = Instant::now();
+            frame_bytes += data.len();
+            frame_due = true;
+            if child_gone_at.is_some() {
+                child_gone_at = Some(Instant::now());
+            }
+            if !app.term.replies.is_empty() {
+                app.to_child.append(&mut app.term.replies);
             }
         }
 
@@ -956,7 +828,7 @@ fn event_loop(app: &mut App, signal_fd: RawFd) -> io::Result<()> {
             }
         }
         if frame_due {
-            let more = fds[1].revents & libc::POLLIN != 0;
+            let more = app.events.output_pending();
             let within_budget = frame_started.elapsed() < FRAME_BUDGET && frame_bytes < FRAME_BYTES;
             // Applications that bracket their updates get them drawn in one go.
             if app.term.modes.sync {
@@ -971,13 +843,13 @@ fn event_loop(app: &mut App, signal_fd: RawFd) -> io::Result<()> {
                 app.flush()?;
                 frame_due = false;
             }
-        } else if ready == 0 {
+        } else if idle {
             app.update_profile();
         }
 
         if eof {
             if app.exit_code.is_none() {
-                app.exit_code = pty::try_wait(app.child.pid);
+                app.exit_code = app.child.try_wait();
             }
             return Ok(());
         }
@@ -989,12 +861,6 @@ fn event_loop(app: &mut App, signal_fd: RawFd) -> io::Result<()> {
             }
         }
     }
-}
-
-fn exec_directly(command: &[String]) -> io::Result<i32> {
-    use std::os::unix::process::CommandExt;
-    let err = std::process::Command::new(&command[0]).args(&command[1..]).exec();
-    Err(err)
 }
 
 #[cfg(test)]

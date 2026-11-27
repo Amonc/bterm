@@ -28,6 +28,9 @@ pub enum WidthModel {
     Wide,
     /// One cell per grapheme cluster (terminal mode 2027, Neovim 0.11+).
     Grapheme,
+    /// One cell per character, marks included: how the Windows console
+    /// (ConPTY) counts Bangla.
+    Codepoint,
 }
 
 impl WidthModel {
@@ -36,6 +39,7 @@ impl WidthModel {
             WidthModel::Narrow => "narrow",
             WidthModel::Wide => "wide",
             WidthModel::Grapheme => "grapheme",
+            WidthModel::Codepoint => "codepoint",
         }
     }
 
@@ -44,6 +48,7 @@ impl WidthModel {
             "narrow" | "mac" | "macos" | "vim" => Some(WidthModel::Narrow),
             "wide" | "glibc" | "linux" => Some(WidthModel::Wide),
             "grapheme" | "2027" | "nvim" => Some(WidthModel::Grapheme),
+            "codepoint" | "windows" | "conpty" => Some(WidthModel::Codepoint),
             _ => None,
         }
     }
@@ -63,6 +68,10 @@ pub trait Widths {
 
 impl Widths for WidthModel {
     fn char_width(&self, c: char) -> u8 {
+        if *self == WidthModel::Codepoint {
+            // The console gives every printable character a cell of its own.
+            return if is_bengali(c) { 1 } else { generic_width(c).max(u8::from(!c.is_control())) };
+        }
         if is_bengali(c) {
             return if is_mark(c) {
                 (*self == WidthModel::Wide && is_spacing_mark(c)) as u8
@@ -138,6 +147,9 @@ mod tests {
         assert_eq!(str_width(&WidthModel::Grapheme, "ক্ষ"), 1);
         assert_eq!(str_width(&WidthModel::Grapheme, "স্ত্রী"), 1);
         assert_eq!(str_width(&WidthModel::Wide, "স্ত্রী"), 4);
+        assert_eq!(str_width(&WidthModel::Codepoint, "স্ত্রী"), 6);
+        assert_eq!(str_width(&WidthModel::Codepoint, "জ্যোৎস্না আমার"), 14);
+        assert_eq!(str_width(&WidthModel::Codepoint, "ab日"), 4);
     }
 
     #[test]

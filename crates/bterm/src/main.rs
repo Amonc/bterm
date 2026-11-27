@@ -8,7 +8,7 @@ mod copy;
 mod demo;
 mod doctor;
 mod font;
-mod pty;
+mod sys;
 mod render;
 mod syswidth;
 mod term;
@@ -172,9 +172,11 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
         _ => {
             let mut command: Vec<String> = if command == "run" { rest[1..].to_vec() } else { rest };
             if command.is_empty() {
-                command.push(std::env::var("SHELL").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "/bin/sh".into()));
+                command.push(sys::default_shell());
             }
-            let profiles = if opts.profiles {
+            // Windows has no foreground process to look at, and the console
+            // measures text the same way for every program.
+            let profiles = if opts.profiles && cfg!(unix) {
                 let mut spec = std::env::var("BTERM_PROFILES").unwrap_or_default();
                 for p in &opts.extra_profiles {
                     spec.push(',');
@@ -229,7 +231,10 @@ impl Options {
 /// library's own answer would squeeze letter and vowel sign into one cell.
 /// Elsewhere the C library already gives the readable layout.
 fn default_width() -> WidthPolicy {
-    if cfg!(target_os = "macos") {
+    // macOS: the C library and the shells disagree, so lay out like glibc and
+    // translate per program. Windows: the console counts every character as a
+    // cell; bTerm lays out compactly and translates (see app.rs).
+    if cfg!(any(target_os = "macos", windows)) {
         WidthPolicy::Fixed(bterm_core::WidthModel::Wide)
     } else {
         WidthPolicy::System
@@ -354,9 +359,15 @@ fn cmd_font(args: &[String]) -> Result<ExitCode, String> {
                 println!("installed {}", p.display());
             }
             println!();
-            println!("Restart your terminal so it sees the new font, then run:  bterm demo");
-            println!("If the sample shows boxes, set \"{}\" as the terminal's fallback", font::FAMILY);
-            println!("(non-ASCII) font. `bterm doctor` has per-terminal instructions.");
+            if cfg!(windows) {
+                println!("In Windows Terminal (1.21 or newer), add the font after your main font:");
+                println!("  Settings > Profiles > Defaults > Appearance > Font face:  Cascadia Mono, {}", font::FAMILY);
+                println!("Then open a new tab and run:  bterm demo");
+            } else {
+                println!("Restart your terminal so it sees the new font, then run:  bterm demo");
+                println!("If the sample shows boxes, set \"{}\" as the terminal's fallback", font::FAMILY);
+                println!("(non-ASCII) font. `bterm doctor` has per-terminal instructions.");
+            }
             Ok(ExitCode::SUCCESS)
         }
         "uninstall" | "remove" => {

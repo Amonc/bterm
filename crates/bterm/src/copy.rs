@@ -432,6 +432,9 @@ pub fn to_clipboard(text: &str, out: &mut Vec<u8>) -> bool {
     if remote || std::env::var("BTERM_CLIPBOARD").is_ok_and(|v| v == "osc52") {
         return false;
     }
+    #[cfg(windows)]
+    return crate::sys::clipboard::set(text);
+    #[allow(unreachable_code)]
     let tools: &[&[&str]] = if cfg!(target_os = "macos") {
         &[&["pbcopy"]]
     } else {

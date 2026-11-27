@@ -192,6 +192,12 @@ pub struct Term {
     /// The program has used bracketed paste: line editors turn it on while
     /// they read a command, which tells us more precisely than `editing`.
     seen_paste_mode: bool,
+    /// The program always lays text out up to its own right margin, line
+    /// editor or not (the Windows console does).
+    margin_wraps_always: bool,
+    /// Mode 2027 requests are only passed along, never acted on (behind the
+    /// Windows console the measuring is the console's, not the program's).
+    ignore_2027: bool,
 
     links: Vec<String>,
 
@@ -243,6 +249,8 @@ impl Term {
             positions: None,
             editing: true,
             seen_paste_mode: false,
+            margin_wraps_always: false,
+            ignore_2027: false,
             links: vec![String::new()],
             replies: Vec::new(),
             passthrough: Vec::new(),
@@ -357,6 +365,16 @@ impl Term {
         self.positions = model;
     }
 
+    /// Behind the Windows console: it counts every character as one column,
+    /// wraps at its own margin and measures text itself.
+    pub fn set_console_host(&mut self, on: bool) {
+        self.margin_wraps_always = on;
+        self.ignore_2027 = on;
+        if on {
+            self.modes.grapheme = false;
+        }
+    }
+
     /// Is the terminal in the mode a line editor uses (no line buffering)?
     pub fn set_editing(&mut self, editing: bool) {
         self.editing = editing;
@@ -405,6 +423,21 @@ impl Term {
         }
     }
 
+    /// Where the program believes the cursor is (column, row), for cursor
+    /// position reports: counted its way, overflow rows not counted.
+    fn program_cursor(&self) -> (usize, usize) {
+        if !self.translating() {
+            return (self.cursor.x, self.cursor.y);
+        }
+        let y = if self.grouping() {
+            let head = self.group_head(self.cursor.y);
+            (0..=head).filter(|&r| !self.primary[r].overflow).count() - 1
+        } else {
+            self.cursor.y
+        };
+        (self.program_col(), y)
+    }
+
     fn move_to_program_col(&mut self, n: usize) {
         if self.grouping() {
             let head = self.group_head(self.cursor.y);
@@ -432,6 +465,9 @@ impl Term {
     /// program wrap lines at its own idea of the right margin; the output of
     /// a command simply fills the rows.
     fn line_editor_active(&self) -> bool {
+        if self.margin_wraps_always {
+            return true;
+        }
         if self.seen_paste_mode {
             self.forwarded.contains(&2004)
         } else {
@@ -1477,7 +1513,7 @@ impl Term {
                 }
             }
             2026 => self.modes.sync = on,
-            2027 => self.modes.grapheme = on,
+            2027 => self.modes.grapheme = on && !self.ignore_2027,
             // Input-side and cosmetic modes belong to the real terminal.
             1 | 5 | 9 | 12 | 1000 | 1002 | 1003 | 1004 | 1005 | 1006 | 1007 | 1015 | 1016 | 2004 => {
                 self.passthrough.extend_from_slice(format!("\x1b[?{}{}", mode, if on { 'h' } else { 'l' }).as_bytes());
@@ -1879,8 +1915,9 @@ impl Perform for Term {
             ('n', None) => match arg(params, 0, 0) {
                 5 => self.reply("\x1b[0n"),
                 6 => {
-                    let y = if self.modes.origin { self.cursor.y.saturating_sub(self.top) } else { self.cursor.y };
-                    self.reply(&format!("\x1b[{};{}R", y + 1, self.cursor.x + 1));
+                    let (x, y) = self.program_cursor();
+                    let y = if self.modes.origin { y.saturating_sub(self.top) } else { y };
+                    self.reply(&format!("\x1b[{};{}R", y + 1, x + 1));
                 }
                 _ => {}
             },
