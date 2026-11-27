@@ -645,7 +645,9 @@ pub fn run(cfg: Config) -> io::Result<i32> {
         app.term.set_positions(profiles.positions(&first));
         app.foreground = first.rsplit('/').next().unwrap_or(&first).to_string();
     }
-    if cfg!(windows) {
+    // BTERM_CONSOLE_HOST=1 behaves as on Windows anywhere (for tests that
+    // replay what the Windows console sends).
+    if cfg!(windows) || std::env::var_os("BTERM_CONSOLE_HOST").is_some() {
         // Everything reaches bTerm through the Windows console, which counts
         // every character as one column and wraps at its own margin.
         app.term.set_console_host(true);

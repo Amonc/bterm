@@ -174,6 +174,17 @@ impl Drop for Session {
 
 const SECS: Duration = Duration::from_secs(20);
 
+/// Windows build number, from `ver` ("Microsoft Windows [Version 10.0.20348.5870]").
+fn windows_build() -> u32 {
+    let out = std::process::Command::new("cmd").args(["/c", "ver"]).output().map(|o| o.stdout).unwrap_or_default();
+    let text = String::from_utf8_lossy(&out);
+    text.split(|c: char| !c.is_ascii_digit() && c != '.')
+        .find(|s| s.starts_with("10.0."))
+        .and_then(|v| v.split('.').nth(2))
+        .and_then(|b| b.parse().ok())
+        .unwrap_or(0)
+}
+
 fn has(lines: &[String], needle: &str) -> bool {
     lines.iter().any(|l| l.contains(needle))
 }
@@ -208,6 +219,18 @@ fn pwsh_line_editing_with_bangla() {
 
 #[test]
 fn long_bangla_lines_wrap_without_damage() {
+    // This test reads bTerm's screen through the system's own pseudo console.
+    // Before Windows 11 that console splits bTerm's glyphs (outside the
+    // Basic Multilingual Plane) at the right edge, which Windows Terminal,
+    // with its own up-to-date console, does not. What bTerm itself does with
+    // the old console's output is covered by the unit test
+    // `console_host_long_line_wraps_where_the_console_counts` and by the
+    // end-to-end test `windows_console_stream_renders_cleanly`.
+    let build = windows_build();
+    if build < 22000 {
+        eprintln!("skipped on Windows build {build}: its built-in console cannot be the outer terminal for this test");
+        return;
+    }
     let s = Session::start("wrap", &["-m", "font", "--", "cmd.exe", "/d"], 20, 40);
     s.wait_for("the cmd prompt", |l| l.iter().any(|x| x.ends_with('>')), SECS);
     let text = "আষাঢ় মেঘে আকাশ কালো বৃষ্টি পড়ে টুপটাপ ক্ষেতের আলে দাঁড়িয়ে দেখি কৃষ্ণচূড়ার ছাপ";

@@ -274,6 +274,26 @@ def resizing_with_bangla_at_the_prompt_leaves_one_prompt():
     s.send("\x03", quiet=0.3); s.send("exit\r"); s.wait()
 
 @test
+def windows_console_stream_renders_cleanly():
+    # What the Windows console (Server 2022 / Windows 10) sent for a long echo
+    # in a 40-column window: one stream that the terminal must wrap every 40
+    # characters, vowel signs and hasanta included. BTERM_CONSOLE_HOST makes
+    # bTerm treat its program as the Windows console, as it does on Windows.
+    prompt = "D:\\work>"
+    text = "আষাঢ় মেঘে আকাশ কালো বৃষ্টি পড়ে টুপটাপ ক্ষেতের আলে দাঁড়িয়ে দেখি কৃষ্ণচূড়ার ছাপ"
+    path = os.path.join(TMP, "console.bin")
+    open(path, "wb").write(("\x1b[2J\x1b[H\r\n" + prompt + "echo " + text + "\r\n" + text + "\x1b[9;1H" + prompt).encode())
+    env = dict(os.environ); env["BTERM_CONSOLE_HOST"] = "1"
+    s = bterm("--", "/bin/sh", "-c", f"cat {path}; sleep 2", rows=20, cols=40, env=env)
+    s.pump(1.0)
+    chunks = lambda t: ["".join(t[i:i + 40]).rstrip() for i in range(0, len(t), 40)]
+    want = [""] + chunks(prompt + "echo " + text) + chunks(text)
+    want += [""] * (8 - len(want)) + [prompt]
+    got = [decode(l) for l in s.lines()[:9]]
+    assert got == want, "\n".join(f"{a!r}\n{b!r}" for a, b in zip(want, got) if a != b)
+    s.close()
+
+@test
 def copy_mode_puts_unicode_on_the_clipboard():
     path = os.path.join(TMP, "copy.txt")
     open(path, "w").write("আমার সোনার বাংলা\nsecond line\n")
